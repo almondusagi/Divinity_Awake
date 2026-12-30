@@ -422,12 +422,12 @@ G.fx = (function () {
     boomLoad += 1; const crowd = boomLoad > 5, m = budget() * (crowd ? 0.45 : 1), big = r >= 4.5 && !crowd, red = reduced();
     // visual radius is capped so chains of huge blasts never white-out the arena (damage radius is untouched)
     const vr = Math.min(r, crowd ? 3.2 : 5.2), pal = PAL[kind] || [cset(col).light, col, cset(col).dark, '#3a302a'];
-    const cy = y - vr * 0.22, fade = crowd ? 0.6 : 1;
+    const cy = y - vr * 0.22, fade = (crowd ? 0.6 : 1) * (red ? 0.55 : kind === 'bloom' ? 0.65 : 1);
     // 1) white flash
     let e = eff(E_FLASH, x, cy, vr * 0.55, col, 0.1); if (e) { e.spr = MK.core('#fff8e8'); e.a = fade; }
     // 2) additive multi-layer fireball: outer mid-colour ball + white-hot inner ball
     e = eff(E_FIREBALL, x, cy, vr * 1.05, col, crowd ? 0.38 : 0.55); if (e) { e.spr = MK.fireball(pal[1], pal[2]); e.rot = rnd() * TAU; e.vr = rr(-1.5, 1.5); e.a = 0.95 * fade; }
-    if (!crowd) { e = eff(E_FIREBALL, x + rr(-0.1, 0.1) * vr, cy - vr * 0.08, vr * 0.62, col, 0.32); if (e) { e.spr = MK.fireball(pal[0], pal[1]); e.rot = rnd() * TAU; e.vr = rr(-3, 3); } }
+    if (!crowd && !red) { e = eff(E_FIREBALL, x + rr(-0.1, 0.1) * vr, cy - vr * 0.08, vr * 0.62, col, 0.32); if (e) { e.spr = MK.fireball(pal[0], pal[1]); e.rot = rnd() * TAU; e.vr = rr(-3, 3); e.a = fade; } }
     // 3) hand-drawn flipbook as a softened additive fire texture (never an opaque pixel blob)
     anim('explosion', x, cy - vr * 0.05, Math.min(vr * 2.3, 9), big ? 0.62 : 0.5, { filter: explFilter(kind), rot: rr(-0.3, 0.3), flip: rnd() < 0.5, add: true, alpha: 0.8 * fade });
     if (big && !red) anim('explosion', x + rr(-0.3, 0.3) * vr, cy + rr(-0.2, 0.2) * vr, vr * 1.4, 0.45, { filter: explFilter(kind), delay: 0.08, flip: true, add: true, alpha: 0.7 });
@@ -435,8 +435,9 @@ G.fx = (function () {
     e = eff(E_BLOOM, x, y - vr * 0.1, vr * 2, col, crowd ? 0.3 : 0.45); if (e) { e.spr = c.soft; e.a = crowd ? 0.2 : 0.32; }
     e = eff(E_GROUNDGLOW, x, y, vr * 1.25, col, crowd ? 0.5 : 0.8); if (e) { e.spr = MK.soft(pal[2], 0.9); e.a = 0.45 * fade; }
     // 5) shockwave rings (+ heat distortion ripple on big ones)
-    e = eff(E_SHOCK, x, y, vr * 1.3, pal[1], crowd ? 0.3 : 0.42); if (e) e.w = Math.min(0.32, vr * 0.07);
-    if (!crowd) { e = eff(E_RING, x, y, vr * 1.7, '#ffffff', 0.5); if (e) { e.w = 0.06; e.t = -0.05; } }
+    e = eff(E_SHOCK, x, y, vr * 1.3, pal[1], crowd ? 0.3 : 0.42);
+    if (e) { e.w = Math.min(0.32, vr * 0.07); e.a = fade; }
+    if (!crowd && !red && kind !== 'bloom') { e = eff(E_RING, x, y, vr * 1.7, '#ffffff', 0.5); if (e) { e.w = 0.06; e.t = -0.05; } }
     if (big || (vr >= 3.2 && !crowd && boomLoad < 2.5)) heat(x, y, vr * 1.5, 0.5);
     // 6) sparks (fast streaks), embers (rising, flickering), debris, smoke column
     const ec = cset(pal[1]);
@@ -466,7 +467,10 @@ G.fx = (function () {
   function explFilter(kind) { let f = explFilterCache[kind]; if (f === undefined) f = explFilterCache[kind] = (EXPL_FILTER[kind] ? EXPL_FILTER[kind] + ' ' : '') + 'blur(1.6px) saturate(1.25)'; return f; }
 
   api.ring = (x, y, r, color) => {
-    let e = eff(E_RING, x, y, r || 2, color || '#fff', 0.45); if (e) e.w = 0.2;
+    const soft = boomLoad > 3 || reduced();
+    let e = eff(E_RING, x, y, r || 2, color || '#fff', 0.45);
+    if (e) { e.w = soft ? 0.12 : 0.2; e.a = soft ? 0.58 : 1; }
+    if (soft) return;
     e = eff(E_RING, x, y, (r || 2) * 0.8, '#ffffff', 0.35); if (e) { e.w = 0.07; e.t = -0.04; }
     e = eff(E_BLOOM, x, y, (r || 2) * 1.2, color || '#fff', 0.35); if (e) { e.spr = cset(color || '#fff').soft; e.a = 0.5; }
   };
@@ -751,6 +755,7 @@ G.fx = (function () {
 
   /* ======================= damage numbers & reaction labels ======================= */
   const NMAX = G.cfg.maxNumbers || 90;
+  const numberOrder = new Uint16Array(NMAX);
   const nums = []; for (let i = 0; i < NMAX; i++) nums.push({ on: false, x: 0, y: 0, x0: 0, y0: 0, vx: 0, vy: 0, g: 0, t: 0, life: 1, v: 0, text: '', color: '#fff', size: 0.5, crit: false, player: false, prefix: '', react: null, rcolor: '#fff', pop: 0, merge: true, cv: null, cw: 0, ch: 0, rpx: 1, dirty: true });
   const LMAX = 28;
   const labels = []; for (let i = 0; i < LMAX; i++) labels.push({ on: false, x: 0, y: 0, vy: 0, t: 0, life: 1, text: '', color: '#fff', size: 0.62, glow: 0, big: false });
@@ -764,36 +769,74 @@ G.fx = (function () {
     o = o || {};
     if (!settings().damageNumbers && !o.player) return;
     const color = o.color || NUMCOL[o.element] || NUMCOL.physical;
-    const mergeable = !o.crit && !o.player && !o.prefix && !o.reaction;
+    const mergeable = !o.player && !o.prefix && !o.reaction;
     if (!o.crit && !o.player && !o.prefix && !o.reaction && numActive > (G.quality && G.quality.level === 0 ? 28 : 48)) return; // declutter hordes
     if (mergeable) {
       for (let i = 0; i < NMAX; i++) {
         const n = nums[i];
-        if (n.on && n.merge && n.color === color && n.t < 0.32 && Math.abs(n.x0 - x) < 1.1 && Math.abs(n.y0 - y) < 1.3) {
-          n.v += v; n.text = fmt(n.v); n.dirty = true; n.pop = 1; if (n.t > 0.12) n.t = 0.12; return;
+        if (n.on && n.merge && n.crit === !!o.crit && n.color === color && n.element === o.element &&
+            n.t < (n.crit ? 0.18 : 0.32) && Math.abs(n.x0 - x) < 1.65 && Math.abs(n.y0 - y) < 1.4) {
+          // Only pool the readout. Reactions, healing and incoming hits stay distinct.
+          n.v += v; n.text = '計' + fmt(n.v) + (n.crit ? '!' : ''); n.dirty = true; n.pop = n.crit ? 0.45 : 1;
+          if (!n.crit && n.t > 0.12) n.t = 0.12;
+          return;
         }
       }
     }
     let slot = null, oldest = -1;
-    for (let i = 0; i < NMAX; i++) { const n = nums[i]; if (!n.on) { slot = n; break; } const k = n.t / n.life; if (k > oldest) { oldest = k; slot = n; } }
+    for (let i = 0; i < NMAX; i++) {
+      const n = nums[i]; if (!n.on) { slot = n; break; }
+      if ((n.player || n.prefix) && !o.player && !o.prefix) continue;
+      const k = n.t / n.life; if (k > oldest) { oldest = k; slot = n; }
+    }
+    if (!slot) return;
     const n = slot; n.on = true; n.merge = mergeable;
+    n.element = o.element;
     const atk = G.run && G.run.stats ? G.run.stats.atk || 100 : 100;
     const mag = o.player || o.prefix ? 0 : Math.max(-0.15, Math.min(0.5, Math.log10(Math.max(1, v) / atk) * 0.2));
     n.v = v; n.prefix = o.prefix || ''; n.crit = !!o.crit; n.player = !!o.player;
     n.text = n.prefix + fmt(v) + (n.crit ? '!' : ''); n.dirty = true;
     n.color = color; n.size = (o.size || 0.5) * (1 + mag) * (n.crit ? 1.45 : 1);
-    n.x = n.x0 = x + rr(-0.35, 0.35); n.y = n.y0 = y;
+    n.x0 = x; n.y0 = y;
+    n.x = x + (n.player ? -1.14 : n.prefix ? 1.14 : rr(-0.35, 0.35));
+    n.y = y - (n.player || n.prefix ? 0.64 : 0);
     n.vx = n.player ? 0 : rr(-1.3, 1.3); n.vy = n.player ? -2.6 : -rr(4.6, 6); n.g = n.player ? 3 : 11;
+    // Point-blank hits travel below the player's feet, away from HP changes.
+    const hero = G.run?.player;
+    if (hero && !n.player && !n.prefix && !o.reaction && Math.abs(x - hero.x) < 1.7 &&
+        y > hero.y - 2.15 && y < hero.y + 1.2) {
+      n.y = hero.y + 1.48; n.vy = 1.6; n.g = -1.6;
+    }
+    if (n.player || n.prefix) {
+      n.vy = -1.6; n.vx = n.player ? -0.35 : 0.35; n.g = 1.2;
+    } else if (n.crit) {
+      // Give adjacent crits separate lines at spawn. Never chase moving
+      // targets or reflow the text once the player has started reading it.
+      const down = hero && n.y > hero.y + 0.6;
+      let shifts = 0;
+      for (let i = 0; i < NMAX && shifts < 2; i++) {
+        const other = nums[i];
+        if (other === n || !other.on || !other.crit || other.t > 0.26 ||
+            Math.abs(other.x - n.x) >= 4.1 || Math.abs(other.y - n.y) >= 1.08) continue;
+        n.y = other.y + (down ? 1.18 : -1.18); shifts++;
+      }
+      if (down && shifts) { n.vy = 1.6; n.g = -1.6; }
+    }
     n.t = 0; n.life = n.crit ? 1.05 : n.player ? 1.0 : 0.8; n.pop = 0;
     n.react = o.reaction || null; n.rcolor = '#fff';
     if (n.react) { for (let i = 0; i < LMAX; i++) { const l = labels[i]; if (l.on && l.text === n.react && l.t < 0.05) { n.rcolor = l.color; l.on = false; break; } } if (n.rcolor === '#fff') n.rcolor = color; n.life += 0.25; }
     if (numActive > 34 && !n.crit && !n.player) n.size *= 0.85; // hordes: keep the small stuff small
-    if (n.crit) { api.sparkle(x, y - 0.2, '#ffe27a', 4, 0.5); if (G.time - lastCritGlint > 0.06) { lastCritGlint = G.time; glint(x, y + 0.5, 1.1 + mag, '#ffe27a', 0.26); } }
+    if (n.crit) { api.sparkle(x, y - 0.2, '#ffe27a', numActive > 24 ? 2 : 4, 0.5); if (G.time - lastCritGlint > 0.06) { lastCritGlint = G.time; glint(x, y + 0.5, 1.1 + mag, '#ffe27a', 0.26); } }
   };
   let lastCritGlint = -9;
   api.reactionText = (x, y, text, color) => {
     color = color || '#fff';
-    for (let i = 0; i < LMAX; i++) { const l = labels[i]; if (l.on && l.text === text && l.t < 0.35 && Math.abs(l.x - x) < 2.2 && Math.abs(l.y - y) < 2.2) { l.t = Math.min(l.t, 0.06); l.big = true; return; } }
+    for (let i = 0; i < LMAX; i++) {
+      const l = labels[i];
+      if (l.on && l.text === text && l.t < 0.4 && Math.abs(l.x - x) < 3.6 && Math.abs(l.y - y) < 2.6) {
+        l.t = Math.min(l.t, 0.16); l.big = true; return;
+      }
+    }
     let slot = null, oldest = -1;
     for (let i = 0; i < LMAX; i++) { const l = labels[i]; if (!l.on) { slot = l; break; } if (l.t > oldest) { oldest = l.t; slot = l; } }
     const l = slot; l.on = true; l.x = x; l.y = y - 0.3; l.vy = -1.6; l.t = 0; l.life = 1.1; l.text = text; l.color = color; l.size = text.length > 3 ? 0.74 : 0.84; l.big = false;
@@ -842,28 +885,58 @@ G.fx = (function () {
   }
   const numProbe = mk(4, 4).getContext('2d');
   function drawNumbersImpl(ctx) {
-    const m = ctx.getTransform(), A = m.a, E = m.e, F = m.f, dpr = G.view.dpr || 1;
+    const m = ctx.getTransform();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    const starSpr = SPR[cset('#ffd54a').star], flareSpr = SPR[MK.flare('#ffd54a')];
+    // Reserve the last draw slots for HP changes without allocating a sorted list.
+    let front = 0, back = NMAX;
     for (let i = 0; i < NMAX; i++) {
       const n = nums[i]; if (!n.on) continue;
+      if (n.player || n.prefix) numberOrder[--back] = i;
+      else numberOrder[front++] = i;
+    }
+    const density = clamp01((front - 6) / 22), quiet = reduced();
+    drawNumberGroup(ctx, m, 0, front, density, quiet);
+    drawLabels(ctx, m, density, quiet);
+    drawNumberGroup(ctx, m, back, NMAX, density, quiet);
+    ctx.globalAlpha = 1; ctx.setTransform(m);
+  }
+  function drawNumberGroup(ctx, m, start, end, density, quiet) {
+    if (start === end) return;
+    const A = m.a, E = m.e, F = m.f, dpr = G.view.dpr || 1;
+    const starSpr = SPR[cset('#ffd54a').star], flareSpr = SPR[MK.flare('#ffd54a')];
+    const hero = G.run?.player, clipW = ctx.canvas.width, clipH = ctx.canvas.height;
+    for (let i = start; i < end; i++) {
+      const n = nums[numberOrder[i]];
       const k = n.t / n.life;
       let sc;
       if (n.crit) sc = n.t < 0.12 ? 2.2 - 1.2 * U.ease.outBack(n.t / 0.12) : n.t < 0.42 ? 1 + 0.12 * Math.sin((n.t - 0.12) * 42) * (1 - (n.t - 0.12) / 0.3) : 1;
       else sc = n.t < 0.12 ? 0.35 + 0.65 * U.ease.outBack(n.t / 0.12) : 1;
       sc *= 1 + n.pop * 0.35;
       let al = 1; if (k > 0.72) { const f = (k - 0.72) / 0.28; al = 1 - f; sc *= 1 - f * 0.35; }
-      const px = Math.max(8, Math.round(n.size * A / (n.crit ? 1 : 1)));
+      const own = n.player || n.prefix;
+      const cap = n.crit ? 1.04 - 0.32 * density : 0.84 - 0.23 * density;
+      const px = Math.max(Math.round(10 * dpr), Math.round((own ? n.size : Math.min(cap, n.size)) * A));
       let sx = A * n.x + E, sy = A * n.y + F;
-      if (n.player && n.t < 0.25) sx += Math.sin(n.t * 70) * px * 0.08;
+      if (sx < -px * 8 || sx > clipW + px * 8 || sy < -px * 4 || sy > clipH + px * 4) continue;
+      if (quiet) sc = Math.min(1, sc);
+      if (!own) {
+        sc = Math.min(1.44 - density * 0.28, sc);
+        if (n.text.startsWith('計')) sc *= 0.82;
+        if (hero) {
+          const dx = Math.abs(n.x - hero.x), dy = Math.abs(n.y - hero.y + 0.95);
+          const overlap = clamp01((2.8 - dx) / 1.55) * clamp01((2.4 - dy) / 0.95);
+          al *= 1 - 0.68 * overlap;
+        }
+      }
+      if (!quiet && n.player && n.t < 0.25) sx += Math.sin(n.t * 70) * px * 0.08;
       const s = sc; if (s <= 0.02) continue;
-      if (n.crit && n.t < 0.22) { const q = (1 - n.t / 0.22) * px * 0.12; sx += Math.sin(n.t * 90) * q; sy += Math.cos(n.t * 77) * q; }
-      if (n.crit) {
+      if (!quiet && n.crit && n.t < 0.22) { const q = (1 - n.t / 0.22) * px * 0.12; sx += Math.sin(n.t * 90) * q; sy += Math.cos(n.t * 77) * q; }
+      if (n.crit && !quiet) {
         // rotating 4-point flare behind crits
         const fr = n.t * 1.6, fc = Math.cos(fr) * s, fs = Math.sin(fr) * s;
         ctx.setTransform(fc, fs, -fs, fc, sx, sy);
-        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * (0.6 + 0.3 * Math.sin(n.t * 20)) * (n.t < 0.3 ? 1 : 0.7);
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * (0.5 + 0.2 * Math.sin(n.t * 20)) * (1 - 0.65 * density) * (n.t < 0.3 ? 1 : 0.7);
         ctx.drawImage(flareSpr, -px * 2.1, -px * 2.1, px * 4.2, px * 4.2);
         ctx.globalAlpha = al * 0.5; ctx.drawImage(starSpr, -px * 1.2, -px * 1.2, px * 2.4, px * 2.4);
         ctx.globalCompositeOperation = 'source-over';
@@ -879,15 +952,24 @@ G.fx = (function () {
         ctx.drawImage(ls.cv, -ls.w * lp / 2, ly - ls.h * lp / 2, ls.w * lp, ls.h * lp);
       }
     }
+  }
+  function drawLabels(ctx, m, density, quiet) {
+    const A = m.a, E = m.e, F = m.f, hero = G.run?.player;
     for (let i = 0; i < LMAX; i++) {
       const l = labels[i]; if (!l.on) continue;
-      const k = l.t / l.life, px = l.size * A * (l.big ? 1.15 : 1);
+      const k = l.t / l.life, px = Math.max(11 * (G.view.dpr || 1), l.size * A * (l.big ? 1.08 : 1) * (1 - density * 0.23));
       // pop: overshoot 1.45 → settle with a little bounce, then stretch-out fade at the end
       let sc = l.t < 0.1 ? 0.3 + 1.15 * U.ease.outCubic(l.t / 0.1) : l.t < 0.42 ? 1 + 0.45 * Math.cos((l.t - 0.1) / 0.32 * Math.PI * 2.5) * (1 - (l.t - 0.1) / 0.32) : 1;
       let sxk = 1, al = 1;
       if (k > 0.78) { const f = (k - 0.78) / 0.22; al = 1 - f; sxk = 1 + f * 0.5; sc *= 1 - f * 0.25; }
       if (sc <= 0.02) continue;
-      const rot = Math.sin(l.t * 22) * 0.1 * (1 - clamp01(l.t / 0.42));
+      sc = Math.min(sc, quiet ? 1 : 1.3 - density * 0.22);
+      if (hero) {
+        const overlap = clamp01((3.0 - Math.abs(l.x - hero.x)) / 1.25) *
+          clamp01((2.7 - Math.abs(l.y - hero.y + 1)) / 1.3);
+        al *= 1 - 0.76 * overlap;
+      }
+      const rot = quiet ? 0 : Math.sin(l.t * 22) * 0.1 * (1 - clamp01(l.t / 0.42));
       const sx = A * l.x + E, sy = A * l.y + F, c = Math.cos(rot) * sc, s = Math.sin(rot) * sc;
       ctx.setTransform(c * sxk, s * sxk, -s, c, sx, sy);
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * (l.t < 0.2 ? 0.9 : 0.45);
@@ -895,10 +977,8 @@ G.fx = (function () {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = al;
       const ls = labelSprite(l.text, l.color), lw = ls.w * px, lh = ls.h * px;
       ctx.drawImage(ls.cv, -lw / 2, -lh / 2, lw, lh);
-      if (l.t < 0.16) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (1 - l.t / 0.16) * 0.8; ctx.drawImage(ls.cv, -lw / 2, -lh / 2, lw, lh); ctx.globalCompositeOperation = 'source-over'; }
+      if (!quiet && l.t < 0.16) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al * (1 - l.t / 0.16) * 0.8; ctx.drawImage(ls.cv, -lw / 2, -lh / 2, lw, lh); ctx.globalCompositeOperation = 'source-over'; }
     }
-    ctx.globalAlpha = 1; ctx.setTransform(m);
-    void dpr;
   }
 
   /* ======================= cut-in & boss intro (screen space) ======================= */
@@ -1217,17 +1297,17 @@ G.fx = (function () {
       switch (e.type) {
         case E_BLOOM: { const a = (1 - k) * (1 - k) * e.a, s = e.r * (0.75 + 0.45 * U.ease.outCubic(k)); ctx.globalAlpha = a; ctx.drawImage(SPR[e.spr], e.x - s, e.y - s * 0.8, s * 2, s * 1.6); break; }
         case E_GROUNDGLOW: { const a = (1 - k) * e.a * 0.8, s = e.r; ctx.globalAlpha = a; ctx.drawImage(SPR[e.spr], e.x - s, e.y - s * 0.45, s * 2, s * 0.9); break; }
-        case E_FLASH: { const s = e.r * (0.6 + 0.9 * k); ctx.globalAlpha = 1 - k; ctx.drawImage(SPR[e.spr], e.x - s, e.y - s, s * 2, s * 2); break; }
+        case E_FLASH: { const s = e.r * (0.6 + 0.9 * k); ctx.globalAlpha = (1 - k) * e.a; ctx.drawImage(SPR[e.spr], e.x - s, e.y - s, s * 2, s * 2); break; }
         case E_RING: {
           const q = U.ease.outCubic(k), r = e.r * (0.15 + 0.85 * q);
-          ctx.globalAlpha = (1 - k) * 0.95; ctx.strokeStyle = e.color; ctx.lineWidth = e.w * (1 - k) + 0.02;
+          ctx.globalAlpha = (1 - k) * 0.95 * e.a; ctx.strokeStyle = e.color; ctx.lineWidth = e.w * (1 - k) + 0.02;
           ctx.beginPath(); ctx.ellipse(e.x, e.y, r, r * 0.72, 0, 0, TAU); ctx.stroke(); break;
         }
         case E_SHOCK: {
           const q = U.ease.outExpo(k), r = e.r * (0.1 + 0.9 * q);
-          ctx.globalAlpha = (1 - k) * 0.8; ctx.strokeStyle = e.color; ctx.lineWidth = e.w * (1 - k) * 2 + 0.03;
+          ctx.globalAlpha = (1 - k) * 0.8 * e.a; ctx.strokeStyle = e.color; ctx.lineWidth = e.w * (1 - k) * 2 + 0.03;
           ctx.beginPath(); ctx.ellipse(e.x, e.y, r, r * 0.7, 0, 0, TAU); ctx.stroke();
-          ctx.globalAlpha = (1 - k); ctx.strokeStyle = '#fff'; ctx.lineWidth = e.w * (1 - k) * 0.6 + 0.02;
+          ctx.globalAlpha = (1 - k) * e.a; ctx.strokeStyle = '#fff'; ctx.lineWidth = e.w * (1 - k) * 0.6 + 0.02;
           ctx.beginPath(); ctx.ellipse(e.x, e.y, r * 0.96, r * 0.67, 0, 0, TAU); ctx.stroke(); break;
         }
         case E_BOLT: {
@@ -1355,7 +1435,7 @@ G.fx = (function () {
   };
 
   api.clear = () => {
-    np = 0; anims.clear(); effs.clear(); decals.clear(); timers.length = 0;
+    np = 0; numActive = 0; anims.clear(); effs.clear(); decals.clear(); timers.length = 0;
     for (const n of nums) n.on = false; for (const l of labels) l.on = false;
     trauma = pendTrauma = kickX = kickY = 0; hitstopT = hitstopCool = 0; slowT = 0; slowScale = 1; api.timeScale = 1;
     flashA = hurtA = 0; boomLoad = 0; cut.on = false; bi.on = false; zoomOwned = false; shieldCol = '#ffd24a';
@@ -1378,11 +1458,17 @@ G.fx = (function () {
     for (const el in G.EL) elset(el);
     MK.scorch(0); MK.scorch(1); MK.scorch(2); MK.rays('#ffe9a8'); MK.rays('#ffffff'); MK.pillar('#ff9a1a'); MK.pillar('#ffb04a'); MK.hex('#ffd24a', G.EL.geo.light);
     MK.darkSmoke(0); MK.darkSmoke(1); MK.darkSmoke(2); MK.darkRim(); MK.soft('#6a2cc8', 0.9); MK.vignette('#d0001c', 0.3); MK.vignette('#b0001a', 0.4);
-    for (const k in PAL) { MK.fireball(PAL[k][1], PAL[k][2]); MK.fireball(PAL[k][0], PAL[k][1]); MK.puff(PAL[k][3]); G.assets.tinted('fx_explosion', explFilter(k)); }
+    for (const k in PAL) { MK.fireball(PAL[k][1], PAL[k][2]); MK.fireball(PAL[k][0], PAL[k][1]); MK.puff(PAL[k][3]); }
+    // Each tinted 1024 × 512 atlas is about 2 MiB. Warm the common fire
+    // burst here, the chosen element at sortie and other effects on demand.
+    G.assets.tinted('fx_explosion', explFilter('fire'));
     MK.puff('#ffffff'); MK.puff('#e8fbff'); MK.puff('#d9d0ff'); MK.flare('#ffd54a'); MK.flare('#fff6c8'); MK.flare('#ffffff'); MK.flare('#e6fdff'); MK.flare('#ffe27a'); MK.ice();
     MK.vignette('#ff1e3c', 0.62); MK.vignette('#1ee6ff', 0.62);
   });
-  G.bus.on('runStart', () => api.clear());
+  G.bus.on('runStart', R => {
+    api.clear();
+    G.assets.tinted('fx_explosion', explFilter(R.char.element));
+  });
   let lastGulp = 0;
   G.bus.on('pickup', o => {
     const R = G.run; if (!R || !o || (o.type !== 'xp' && o.type !== 'mora' && o.type !== 'energy')) return;

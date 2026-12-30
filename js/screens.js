@@ -9,6 +9,8 @@ G.screens = (function () {
 
   /* ============================== small kit ============================== */
   const sfx = (n, o) => { try { G.audio.sfx(n, o); } catch (e) { } };
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  const reducedMotion = () => G.save.data.settings.reducedFx || motionPreference.matches;
   let wantBgm = null, audioKicked = false;
   function bgm(track) { wantBgm = track; try { G.audio.bgm(track); } catch (e) { } }
   function kick() {
@@ -40,22 +42,39 @@ G.screens = (function () {
   function head(text) { return el('h2', { class: 'g-head' }, el('em', null, '◆'), text, el('em', null, '◆')); }
   function openModal(pnl) {
     const opener = document.activeElement;
-    const m = el('div', { class: 'g-modal', 'data-nav': '' }, pnl);
+    const m = el('div', { class: 'g-modal', 'data-nav': '', role: 'dialog', 'aria-modal': 'true',
+      'aria-label': pnl.querySelector('h2,h3')?.textContent || 'メニュー' }, pnl);
     const c = G.ui.modal(m);
-    requestAnimationFrame(() => nav.focusDefault(m));
-    return () => { c(); if (opener && opener.isConnected) setTimeout(() => { try { opener.focus({ preventScroll: true }); } catch (_) { } }, 20); };
+    requestAnimationFrame(() => { if (m === nav.root()) nav.focusDefault(m); });
+    return () => {
+      if (m.inert) return;
+      m.inert = true; c();
+      if (opener && opener.isConnected && nav.root()?.contains(opener)) opener.focus({ preventScroll: true });
+    };
   }
   function toast(text) {
-    const t = el('div', { class: 'toast' }, text); fx.append(t); setTimeout(() => t.remove(), 2700);
+    fx.querySelector('.toast')?.remove();
+    const t = el('div', { class: 'toast', role: 'status' }, text); fx.append(t); setTimeout(() => t.remove(), 2700);
   }
+  const saveMessage = () => G.save.status === 'unreadable'
+    ? 'セーブを読み込めません。元のデータを保護し、今回は保存を停止します。'
+    : G.save.status ? '保存できません。空き容量とブラウザの保存設定をご確認ください。' : '';
+  G.bus.on('saveStatus', status => {
+    if (G.scene !== 'boot') toast(status ? saveMessage() : 'データを保存しました');
+    if (!status) document.querySelector('.save-warning')?.remove();
+    const note = document.querySelector('.set-note');
+    if (note) note.textContent = saveMessage() || '変更は自動で保存されます';
+  });
   function countUp(node, from, to, dur, fmt, done) {
+    cancelAnimationFrame(node._counter);
     const t0 = performance.now(); fmt = fmt || (v => U.fmtNum(v));
     const step = () => {
+      if (!node.isConnected) return;
       const k = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - k, 3);
       node.textContent = fmt(from + (to - from) * e);
-      if (k < 1) requestAnimationFrame(step); else done && done();
+      if (k < 1) node._counter = requestAnimationFrame(step); else done && done();
     };
-    node.textContent = fmt(from); requestAnimationFrame(step);
+    node.textContent = fmt(from); node._counter = requestAnimationFrame(step);
   }
   const R01 = () => Math.random();
   /* ---- fullscreen (only where the API exists; iPhone Safari has none) ---- */
@@ -91,6 +110,11 @@ G.screens = (function () {
     b.addEventListener('click', () => { sfx('ui'); on(); }); return hoverable(b);
   }
   function refreshTools() {
+    const fs = document.querySelector('.set-panel .fs-switch');
+    if (fs) {
+      fs.classList.toggle('on', isFs());
+      fs.setAttribute('aria-checked', String(isFs()));
+    }
     if (!toolsBox || !toolsBox.isConnected) return;
     toolsBox.innerHTML = '';
     if (canInstall()) toolsBox.append(tool(SVG_DL, 'アプリにする', doInstall));
@@ -99,7 +123,7 @@ G.screens = (function () {
   document.addEventListener('fullscreenchange', refreshTools); document.addEventListener('webkitfullscreenchange', refreshTools);
   /* ---- a satisfying "press" burst at a button (ring + sparks), then the wind gust ---- */
   function pressBurst(b) {
-    if (!b || !b.getBoundingClientRect) return;
+    if (!b || !b.getBoundingClientRect || reducedMotion()) return;
     const r = b.getBoundingClientRect(), low = G.save.data.settings.reducedFx;
     const n = el('div', { class: 'press-burst', style: `left:${r.left + r.width / 2}px;top:${r.top + r.height / 2}px;--w:${r.width}px;--h:${r.height}px` }, el('i', { class: 'pb-ring' }), el('i', { class: 'pb-ring r2' }));
     if (!low) for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2 + R01() * 0.3, d = 90 + R01() * 120; n.append(el('b', { class: 'pb-spark', style: `--tx:${(Math.cos(a) * d).toFixed(0)}px;--ty:${(Math.sin(a) * d * 0.7).toFixed(0)}px;--s:${(0.6 + R01() * 0.8).toFixed(2)}` })); }
@@ -117,20 +141,33 @@ G.screens = (function () {
     const step = () => {
       if (!alive) return;
       if (!node.isConnected) { alive = false; removeEventListener('pointermove', onMove); removeEventListener('deviceorientation', onTilt); return; }
-      x += (tx - x) * 0.06; y += (ty - y) * 0.06;
-      node.style.setProperty('--px', x.toFixed(4)); node.style.setProperty('--py', y.toFixed(4));
+      const low = reducedMotion(), dx = (low ? 0 : tx) - x, dy = (low ? 0 : ty) - y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.0005) {
+        x = low ? 0 : x + dx * 0.06; y = low ? 0 : y + dy * 0.06;
+        node.style.setProperty('--px', x.toFixed(4)); node.style.setProperty('--py', y.toFixed(4));
+      }
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
   function isTouchDevice() { return (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window; }
-  function icon(name) { return 'assets/icon_' + name + '.webp'; }
+  function icon(name) { return G.proceduralIcons?.[name] && G.hudIconUrl ? G.hudIconUrl(name) : 'assets/icon_' + name + '.webp'; }
 
   /* wind-gust wipe + flash transition; `mid` runs under full cover */
   let busy = false;
-  function gust(mid, opts) {
+  function gust(mid, opts = {}) {
     if (busy) return; busy = true;
-    sfx((opts && opts.sfx) || 'start');
+    // Reserve the transition on press, including the button's anticipation.
+    // A second press can no longer open settings or launch a different hero.
+    const root = G.ui.root;
+    root.inert = true;
+    const swap = () => { root.inert = false; busy = false; mid(); };
+    sfx(opts.sfx || 'start');
+    if (reducedMotion()) { swap(); return; }
+    if (opts.delay) setTimeout(() => wipe(swap), opts.delay);
+    else wipe(swap);
+  }
+  function wipe(swap) {
     G.backdrop && G.backdrop.gust(1);
     const low = G.save.data.settings.reducedFx;
     const g = el('div', { class: 'gust' }, el('div', { class: 'g-veil' }));
@@ -138,7 +175,7 @@ G.screens = (function () {
     if (!low) for (let i = 0; i < 12; i++) g.append(el('i', { class: 'g-leaf', style: `--y:${(5 + Math.random() * 90).toFixed(1)}%;--d:${(Math.random() * 0.3).toFixed(2)}s;--r:${Math.round(360 + Math.random() * 540)}deg;--dy:${Math.round((Math.random() - 0.5) * 30)}vh;--s:${(0.6 + Math.random() * 0.9).toFixed(2)}` }));
     g.append(el('div', { class: 'g-flash' }));
     fx.append(g);
-    setTimeout(() => { try { mid(); } finally { busy = false; } }, 440);
+    setTimeout(swap, 440);
     setTimeout(() => g.remove(), 1100);
   }
 
@@ -146,14 +183,14 @@ G.screens = (function () {
   const nav = (function () {
     let kfocused = null;
     function root() {
-      const r = G.ui.root; if (!r) return null;
+      const r = G.ui.root; if (!r || r.inert) return null;
       const ms = r.querySelectorAll(':scope > .ui-modal:not(.closing)');
       const top = ms.length ? ms[ms.length - 1] : r.querySelector(':scope > .ui-screen');
       return top && top.hasAttribute('data-nav') ? top : null;
     }
     function items(rt) {
-      return Array.from(rt.querySelectorAll('button:not([disabled]), input[type=range]:not([disabled])'))
-        .filter(e => e.offsetParent !== null && !e.closest('[data-nonav]'));
+      return Array.from(rt.querySelectorAll('button:not([disabled]), input[type=range]:not([disabled]), [role=button][tabindex="0"]'))
+        .filter(e => e.getClientRects().length && !e.closest('[data-nonav],[inert]'));
     }
     function mark(e) {
       if (kfocused && kfocused !== e) kfocused.classList.remove('kfocus');
@@ -165,7 +202,7 @@ G.screens = (function () {
       mark(e); if (sound) sfx('uiHover');
     }
     function focusDefault(rt) {
-      rt = rt || root(); if (!rt) return;
+      rt = rt || root(); if (!rt || !rt.isConnected || rt !== root()) return;
       const a = rt.querySelector('[data-autofocus]');
       const list = items(rt);
       const target = a && a.offsetParent !== null ? a : list[0];
@@ -177,6 +214,11 @@ G.screens = (function () {
       const list = items(rt); if (!list.length) return false;
       const cur = document.activeElement;
       if (!inRoot(rt) || list.indexOf(cur) < 0) { focusDefault(rt); mark(document.activeElement); return true; }
+      if (dx && cur.matches('[role=tab]')) {
+        const group = Array.from(cur.parentElement.querySelectorAll('[role=tab]'));
+        const next = group[(group.indexOf(cur) + dx + group.length) % group.length];
+        next.click(); focus(next); return true;
+      }
       const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
       let best = null, bs = Infinity;
       for (const e of list) {
@@ -201,21 +243,28 @@ G.screens = (function () {
     function activate() {
       const rt = root(); if (!rt) return false;
       if (!inRoot(rt)) { focusDefault(rt); mark(document.activeElement); return true; }
-      const a = document.activeElement; if (a && a.tagName === 'BUTTON') { if (a._holdStart) return true; a.click(); } return true;
+      const a = document.activeElement;
+      if (a && a.matches('button,[role=button]') && !a._holdStart) a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
     }
     addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && kfocused) mark(null); }, { passive: true });
     addEventListener('keydown', e => {
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
       const rt = root(); if (!rt) return;
       const c = e.code, a = document.activeElement, isRange = a && a.type === 'range';
       if (a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !isRange && a.type !== 'checkbox'))) return; // typing a name (聖遺物プリセット…)
       let used = true;
-      if (c === 'ArrowUp' || c === 'KeyW') move(0, -1);
+      if (rt._skipCount && (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') && (!inRoot(rt) || a.matches('.res-skip') || !a.matches('.kfocus'))) {
+        if (!e.repeat) rt._skipCount();
+      }
+      else if (c === 'ArrowUp' || c === 'KeyW') move(0, -1);
       else if (c === 'ArrowDown' || c === 'KeyS') move(0, 1);
       else if ((c === 'ArrowLeft' || c === 'KeyA') && !(isRange && c === 'ArrowLeft')) move(-1, 0);
       else if ((c === 'ArrowRight' || c === 'KeyD') && !(isRange && c === 'ArrowRight')) move(1, 0);
       else if (c === 'Tab') tab(e.shiftKey ? -1 : 1);
       else if (c === 'Escape' || c === 'Backspace') { if (!e.repeat) back(); }
       else if (c === 'Enter' || c === 'Space' || c === 'NumpadEnter') {
+        if (e.repeat) { e.preventDefault(); return; }
         if (!inRoot(rt)) { focusDefault(rt); mark(document.activeElement); }
         else if (a.tagName === 'BUTTON') { mark(a); used = false; } else used = false;
       } else used = false;
@@ -225,20 +274,28 @@ G.screens = (function () {
     const gp = { held: {}, next: 0 };
     function poll(now) {
       requestAnimationFrame(poll);
-      const pads = navigator.getGamepads ? navigator.getGamepads() : []; let p = null;
-      for (const q of pads) if (q) { p = q; break; }
-      if (!p) return;
+      const p = G.input.gamepad();
+      if (!p) { if (gp.held.A || gp.held.B || gp.held.X || gp.held.dir) gp.held = {}; return; }
       const rt = root();
       const bt = i => !!(p.buttons[i] && p.buttons[i].pressed);
       const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
       const dir = bt(12) || ay < -0.55 ? 'u' : bt(13) || ay > 0.55 ? 'd' : bt(14) || ax < -0.55 ? 'l' : bt(15) || ax > 0.55 ? 'r' : null;
-      const A = bt(0), B = bt(1) || bt(9) && G.scene === 'run';
+      const A = bt(0), B = bt(1) || bt(9) && G.scene === 'run', X = bt(2);
       if (G.inspect && G.inspect.isOpen()) {   // 拡大ビューア on top: ←/→ step, A/B close
         if (dir && gp.held.dir !== dir && (dir === 'l' || dir === 'r')) G.inspect.step(dir === 'l' ? -1 : 1);
         if ((A && !gp.held.A) || (B && !gp.held.B)) G.inspect.close();
-        gp.held.dir = dir; gp.held.A = A; gp.held.B = B; return;
+        gp.held.dir = dir; gp.held.A = A; gp.held.B = B; gp.held.X = X; return;
       }
-      if (rt) {
+      const reward = !rt && G.run?.pauses.size && G.ui.root.querySelector('.pg-ov:not(.closing)');
+      if (reward?.rewardKey) {
+        if (dir && (dir !== gp.held.dir || now >= gp.next)) {
+          reward.rewardKey(dir === 'u' || dir === 'l' ? 'ArrowLeft' : 'ArrowRight');
+          gp.next = now + (gp.held.dir === dir ? 160 : 380);
+        }
+        if (A && !gp.held.A) reward.rewardKey('Enter');
+        else if (B && !gp.held.B) reward.rewardKey('Escape');
+        else if (X && !gp.held.X) reward.rewardKey('r');
+      } else if (rt) {
         if (dir) {
           if (gp.held.dir !== dir || now >= gp.next) {
             const a = document.activeElement;
@@ -248,11 +305,11 @@ G.screens = (function () {
           }
         }
         const a = document.activeElement;
-        if (A && !gp.held.A) { if (a && a._holdStart && rt.contains(a)) a._holdStart(); else activate(); }
+        if (A && !gp.held.A) { if (rt._skipCount && !a?.matches('.kfocus')) rt._skipCount(); else if (a && a._holdStart && rt.contains(a)) a._holdStart(); else activate(); }
         if (!A && gp.held.A && a && a._holdEnd) a._holdEnd();
         if (B && !gp.held.B) back();
       }
-      gp.held.dir = dir; gp.held.A = A; gp.held.B = B;
+      gp.held.dir = dir; gp.held.A = A; gp.held.B = B; gp.held.X = X;
     }
     requestAnimationFrame(poll);
     return { root, focusDefault, move, back, mark };
@@ -294,7 +351,7 @@ G.screens = (function () {
       <path class="leaf" d="M372 24 q 8 -9 16 0 q -8 9 -16 0z" fill="#b9fff0" stroke="none"/></svg>`
     }).firstChild;
     const menu = el('div', { class: 'title-menu' },
-      btn('プレイ', { cls: 'primary play', icon: '✦', auto: true, sfx: false, on: e => { if (busy) return; pressBurst(e && e.currentTarget); hop(mascot, 'しゅっぱーつ！'); setTimeout(() => gust(() => home(true)), 160); } }),
+      btn('プレイ', { cls: 'primary play', icon: '✦', auto: true, sfx: false, on: e => { if (busy) return; pressBurst(e.currentTarget); hop(mascot, 'しゅっぱーつ！'); gust(() => home(true), { delay: 160 }); } }),
       btn('設定', { cls: 'glass', icon: '⚙', on: () => settings('title') }),
       btn('ゲームを終了する', { cls: 'glass', icon: '⏻', on: () => quit() }));
     [...menu.children].forEach((b, i) => { const w = el('div', { class: 'enter-l', style: D(1.25 + i * 0.12) }); b.replaceWith(w); w.append(b); });
@@ -324,6 +381,7 @@ G.screens = (function () {
       el('div', { class: 'title-reset enter', style: D(1.9) }, hoverable(el('button', { class: 'g-link', type: 'button', onclick: () => { sfx('ui'); reset(); } }, 'データをリセット'))));
     // swap the ⏻ glyph if the font lacks it (keeps a consistent look)
     const ic = menu.lastChild.querySelector('.g-ic'); if (ic) ic.textContent = '✕';
+    if (G.save.status) scr.append(el('div', { class: 'save-warning', role: 'alert' }, saveMessage()));
     G.ui.show(scr);
     paimonGame(mascot, scr);
     refreshTools(); parallax(scr);
@@ -474,6 +532,8 @@ G.screens = (function () {
     loadSel(); fixSel();
     // 天賦の星図 v6 (TALENT): the old shared map was refunded once — one short notice
     try { if (G.progression && G.progression.migrateMeta) G.progression.migrateMeta(); if (S.metaRefund > 0) { const n = S.metaRefund; delete S.metaRefund; G.save.write(); setTimeout(() => toast('天賦の星図が キャラごとになったよ！ ' + U.fmtNum(n) + ' モラを返したよ'), 600); } } catch (e) { console.error(e); }
+
+    G.assets.loadStage(selStage);
     const ch = C[selChar] || C.amber;
     const elInfo = G.EL[ch.element] || G.EL.pyro;
 
@@ -489,7 +549,7 @@ G.screens = (function () {
     const roster = el('div', { class: 'roster' }, (G.data.roster || ['amber']).map((id, i) => {
       const c = C[id]; if (!c) return null;
       const locked = !c.implemented, cs = charSt(id), sil = !locked && cs !== 'open';
-      const b = el('button', { class: 'r-card enter-l' + (id === selChar ? ' sel' : '') + (locked ? ' locked' : '') + (sil ? ' sil ' + cs : ''), type: 'button', 'data-char': id, style: `--d:${0.1 + i * 0.07}s;--el:${(G.EL[c.element] || {}).color || '#fff'}`, 'aria-label': (sil ? '？？？' : c.name) + (locked ? '（準備中）' : sil ? '（未解放）' : '') },
+      const b = el('button', { class: 'r-card enter-l' + (id === selChar ? ' sel' : '') + (locked ? ' locked' : '') + (sil ? ' sil ' + cs : ''), type: 'button', 'data-char': id, 'aria-pressed': String(id === selChar), style: `--d:${0.1 + i * 0.07}s;--el:${(G.EL[c.element] || {}).color || '#fff'}`, 'aria-label': (sil ? '？？？' : c.name) + (locked ? '（準備中）' : sil ? '（未解放）' : '') },
         el('img', { src: icon(c.portrait || id), alt: '' }), locked ? el('span', null, '準備中') : null,
         sil ? el('i', { class: 'r-lock', html: cs === 'buyable' ? '<b>!</b>' : SVG_LOCK }) : null);
       b.addEventListener('click', () => {
@@ -515,22 +575,36 @@ G.screens = (function () {
           el('div', { class: 'sub' }, el('span', { class: 'el-badge', style: `--el:${elInfo.color}` }, '◆ ' + elInfo.name), el('span', { class: 'chip' }, ch.weapon || ''), ch.title ? el('span', { class: 'chip' }, ch.title) : null),
           statBtn(ch))),
       el('div', { class: 'sortie enter', style: '--d:.4s' },
-        btn('出撃', { cls: 'primary', icon: '⚔', auto: true, sfx: false, on: e => { if (busy) return; fixSel(); pressBurst(e && e.currentTarget); setTimeout(() => gust(() => G.startRun(selChar, selStage)), 120); } }),
+        btn('出撃', { cls: 'primary', icon: '⚔', auto: true, sfx: false, on: e => { if (busy) return; fixSel(); pressBurst(e.currentTarget); gust(() => G.startRun(selChar, selStage), { delay: 120 }); } }),
         sortieSub()));
 
     // tabbed panel
     const TABS = [['adv', '冒険'], ['meta', '育成'], ['const', '命ノ星座'], ['relic', '聖遺物'], ['book', 'スキルブック'], ['rec', '記録']];
-    const body = el('div', { class: 'tab-body scroll' });
+    const body = el('div', { class: 'tab-body scroll', id: 'home-content', role: 'tabpanel', 'aria-labelledby': 'tab-' + homeTab });
+    const glow = el('i', { class: 'tab-glow', 'aria-hidden': 'true' });
     const badges = {};
     const tabBtns = TABS.map(([k, label]) => {
       badges[k] = el('i', { class: 'tab-bdg', 'aria-hidden': 'true' });
-      const b = el('button', { class: 'tab' + (k === homeTab ? ' on' : ''), type: 'button', 'data-tab': k }, label, badges[k]);
+      const b = el('button', { class: 'tab' + (k === homeTab ? ' on' : ''), id: 'tab-' + k, role: 'tab',
+        'aria-controls': body.id, 'aria-selected': String(k === homeTab), type: 'button', 'data-tab': k }, label, badges[k]);
       b.addEventListener('click', () => goTab(k));
       return hoverable(b);
     });
+    function pointAtTab() {
+      if (!tabs.isConnected) return;
+      const b = tabBtns.find(t => t.dataset.tab === homeTab);
+      if (!b) return;
+      const x = b.offsetLeft, w = b.offsetWidth;
+      glow.style.width = Math.max(0, w - 12) + 'px';
+      glow.style.transform = 'translateX(' + (x + 6) + 'px)';
+      const edge = tabs.scrollLeft + tabs.clientWidth;
+      if (x < tabs.scrollLeft) tabs.scrollLeft = x - 4;
+      else if (x + w > edge) tabs.scrollLeft = x + w + 4 - tabs.clientWidth;
+    }
     function goTab(k) {
       if (homeTab === k) return; sfx('ui'); homeTab = k;
-      tabBtns.forEach(t => t.classList.toggle('on', t.dataset.tab === k));
+      tabBtns.forEach(t => { t.classList.toggle('on', t.dataset.tab === k); t.setAttribute('aria-selected', String(t.dataset.tab === k)); });
+      body.setAttribute('aria-labelledby', 'tab-' + k); pointAtTab();
       renderTab(body, k); refreshBadges();
     }
     homeGo = goTab;
@@ -539,10 +613,13 @@ G.screens = (function () {
       const set = (k, txt, cls) => { const b = badges[k]; if (!b) return; const was = b.textContent; b.textContent = txt || ''; b.className = 'tab-bdg' + (txt ? ' on ' + (cls || '') : ''); if (txt && txt !== was) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } };
       set('meta', ms.can.length ? String(ms.can.length) : '', 'gold');
       set('const', cs && cs.can ? '!' : '', 'gold');
+      const unopened = G.save.data.relics.unopened;
+      set('relic', unopened ? String(unopened) : '', 'gold');
       set('book', nNew ? 'NEW' : '', 'new');
     }
     refreshBadges();
-    const pnl = panel('home-panel enter-r', el('div', { class: 'tabs', role: 'tablist' }, tabBtns), body);
+    const tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': '冒険の準備' }, tabBtns, glow);
+    const pnl = panel('home-panel enter-r', tabs, body);
     pnl.setAttribute('style', '--d:.18s');
     renderTab(body, homeTab);
 
@@ -554,15 +631,26 @@ G.screens = (function () {
       return hoverable(b);
     }
     G.ui.show(scr);
-    setTimeout(() => nav.focusDefault(scr), 60);
+    pointAtTab();
+    const sizing = new ResizeObserver(pointAtTab);
+    sizing.observe(tabs); tabBtns.forEach(t => sizing.observe(t));
+    setTimeout(() => { if (!scr.contains(document.activeElement)) nav.focusDefault(scr); }, 60);
 
     // mora counter follows purchases made in the panels
-    const my = ++moraWatch; let shown = S.mora;
+    const my = ++moraWatch; let shown = S.mora, unopened = S.relics.unopened;
     const watch = () => {
-      if (my !== moraWatch || !scr.isConnected) return;
+      if (my !== moraWatch || !scr.isConnected) { sizing.disconnect(); return; }
       const m = G.save.data.mora;
+      if (unopened !== S.relics.unopened) { unopened = S.relics.unopened; refreshBadges(); }
       if (m !== shown) {
-        const from = shown; shown = m; countUp(moraNum, from, m, 450); moraPill.classList.remove('bump'); void moraPill.offsetWidth; moraPill.classList.add('bump');
+        const from = shown; shown = m;
+        moraPill.querySelector('.mora-spent')?.remove();
+        if (reducedMotion()) {
+          cancelAnimationFrame(moraNum._counter); moraNum.textContent = U.fmtNum(m);
+        } else {
+          countUp(moraNum, from, m, 450);
+          moraPill.classList.remove('bump'); void moraPill.offsetWidth; moraPill.classList.add('bump');
+        }
         if (m < from) { // a purchase: the spent Mora flies off the purse
           const f = el('div', { class: 'mora-spent' }, '-' + U.fmtNum(from - m)); moraPill.append(f); setTimeout(() => f.remove(), 1100);
         }
@@ -599,8 +687,11 @@ G.screens = (function () {
   function stageGrid(body) {
     return el('div', { class: 'stg-grid' }, stList().map((d, i) => {
       const open = stOpen(d.id), cl = stCleared(d.id), sel = d.id === selStage, rc = stRec(d.id);
+      const condition = !open && UL() ? UL().stageCond(d.id) : '';
+      const short = d.requires && d.implemented ? 'STAGE ' + stg(d.requires).order + ' クリア' : condition;
       const b = el('button', { class: 'stg-card' + (sel ? ' sel' : '') + (open ? '' : ' locked') + (cl ? ' clear' : ''), type: 'button', 'data-stage': d.id,
-          style: `--d:${(0.04 * i).toFixed(2)}s;--c:${d.color || '#d3bc8e'}`, 'aria-label': 'STAGE ' + d.order + ' ' + (open ? d.name : '？？？（未解放）') },
+          style: `--d:${(0.04 * i).toFixed(2)}s;--c:${d.color || '#d3bc8e'}`, 'aria-pressed': String(sel), title: condition || d.name,
+          'aria-label': 'STAGE ' + d.order + ' ' + (open ? d.name : '？？？') + (open ? '' : '（' + condition + '）') },
         el('img', { class: 'stg-bg', src: 'assets/' + d.bgSmall + '.webp', alt: '' }),
         el('i', { class: 'stg-shade' }),
         el('span', { class: 'stg-no' }, 'STAGE ' + d.order),
@@ -609,7 +700,8 @@ G.screens = (function () {
         el('span', { class: 'stg-boss' }, el('img', { src: icon(d.boss), alt: '' }), el('span', null, open || cl ? d.bossName : '？？？')),
         cl ? el('span', { class: 'stg-clear' }, 'CLEAR') : null,
         open && rc.best ? el('span', { class: 'stg-best' }, '最長 ' + U.fmtTime(rc.best)) : null,
-        open ? null : el('span', { class: 'stg-lock' }, el('i', { html: SVG_LOCK }), el('small', null, UL() ? UL().stageCond(d.id) : '準備中')));
+        open ? null : el('span', { class: 'stg-lock' }, el('i', { html: SVG_LOCK }), el('small', null,
+          el('span', { class: 'full' }, condition || '準備中'), el('span', { class: 'compact' }, short || '準備中'))));
       b.addEventListener('click', () => {
         if (!open) { sfx('denied'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); toast('？？？：' + (UL() ? UL().stageCond(d.id) : '準備中')); return; }
         sfx('ui'); if (selStage === d.id) return;
@@ -868,14 +960,20 @@ G.screens = (function () {
   function rotRow() {
     let P = null; try { P = window.__MONDO_EMBED && window.parent && window.parent !== window && window.parent.__mondoSetRot ? window.parent : null; } catch (e) { P = null; }
     if (!P) return null;
-    const wrap = el('div', { class: 'g-seg', role: 'radiogroup' });
+    const wrap = el('div', { class: 'g-seg', role: 'group', 'aria-label': '画面の向き' });
     let cur = 0; try { cur = P.__mondoGetRot() ? 1 : 0; } catch (e) { }
     [['ふつう', 0], ['反対向き', 1]].forEach(([label, v]) => {
-      const b = el('button', { class: 'seg' + (cur === v ? ' on' : ''), type: 'button' }, label);
-      b.addEventListener('click', () => { try { P.__mondoSetRot(v); } catch (e) { } [...wrap.children].forEach(c => c.classList.toggle('on', c === b)); sfx('ui'); });
+      const b = el('button', { class: 'seg' + (cur === v ? ' on' : ''), type: 'button', 'aria-pressed': String(cur === v) }, label);
+      b.addEventListener('click', () => { try { P.__mondoSetRot(v); } catch (e) { return; } selectSegment(wrap, b); sfx('ui'); });
       wrap.append(hoverable(b));
     });
     return el('div', { class: 'set-row' }, el('div', { class: 'lbl' }, '画面の向き', el('small', null, 'さかさまに見えるとき')), el('div', { class: 'ctl' }, wrap));
+  }
+  function selectSegment(wrap, button) {
+    for (const option of wrap.children) {
+      option.classList.toggle('on', option === button);
+      option.setAttribute('aria-pressed', String(option === button));
+    }
   }
   function settings(from) {
     const s = G.save.data.settings;
@@ -902,22 +1000,26 @@ G.screens = (function () {
     };
     const seg = (key, opts, after, def) => {
       if (s[key] === undefined && def !== undefined) s[key] = def;
-      const wrap = el('div', { class: 'g-seg', role: 'radiogroup' });
+      const wrap = el('div', { class: 'g-seg', role: 'group' });
       opts.forEach(([label, v]) => {
-        const b = el('button', { class: 'seg' + (s[key] === v ? ' on' : ''), type: 'button' }, label);
-        b.addEventListener('click', () => { s[key] = v; [...wrap.children].forEach(c => c.classList.toggle('on', c === b)); save(); sfx('ui'); after && after(v); });
+        const b = el('button', { class: 'seg' + (s[key] === v ? ' on' : ''), type: 'button', 'aria-pressed': String(s[key] === v) }, label);
+        b.addEventListener('click', () => { s[key] = v; selectSegment(wrap, b); save(); sfx('ui'); after && after(v); });
         wrap.append(hoverable(b));
       });
       return wrap;
     };
     const fsSwitch = () => {
-      const b = el('button', { class: 'g-switch' + (isFs() ? ' on' : ''), type: 'button', role: 'switch', 'aria-checked': String(isFs()) });
-      const sync = () => { if (!b.isConnected) { document.removeEventListener('fullscreenchange', sync); return; } b.classList.toggle('on', isFs()); b.setAttribute('aria-checked', String(isFs())); };
-      document.addEventListener('fullscreenchange', sync);
+      const b = el('button', { class: 'g-switch fs-switch' + (isFs() ? ' on' : ''), type: 'button', role: 'switch', 'aria-checked': String(isFs()) });
       b.addEventListener('click', () => { sfx('ui'); toggleFs(); });
       return hoverable(b);
     };
-    const row = (label, sub, ...ctl) => el('div', { class: 'set-row' }, el('div', { class: 'lbl' }, label, sub ? el('small', null, sub) : null), el('div', { class: 'ctl' }, ...ctl));
+    const row = (label, sub, ...ctl) => {
+      for (const control of ctl) {
+        if (control.matches('[role=switch],[role=group]')) control.setAttribute('aria-label', label);
+        if (control.type === 'range') control.setAttribute('aria-label', label + 'の音量');
+      }
+      return el('div', { class: 'set-row' }, el('div', { class: 'lbl' }, label, sub ? el('small', null, sub) : null), el('div', { class: 'ctl' }, ...ctl));
+    };
     const sv = range('sfxVolume', 'sfx'), bv = range('bgmVolume', 'bgm');
     const grid = el('div', { class: 'set-grid' },
       row('効果音', 'こうかおん', sw('sfx', on => { sv.r.disabled = !on; }), sv.r, sv.val),
@@ -934,65 +1036,126 @@ G.screens = (function () {
     let close;
     const back = btn('戻る', { icon: '✕', ic: 'no', back: true, auto: true, on: () => close() });
     close = openModal(panel('set-panel', head('設定'), el('div', { class: 'scroll', style: 'min-height:0;flex:1 1 auto;position:relative;z-index:1' }, grid),
-      el('div', { class: 'set-note' }, '変更は自動で保存されます'), el('div', { class: 'g-foot' }, back)));
+      el('div', { class: 'set-note' }, saveMessage() || '変更は自動で保存されます'), el('div', { class: 'g-foot' }, back)));
+  }
+
+  function confirmSalvage(label, count, amount, accept) {
+    let close;
+    const no = btn('取り消す', { icon: '✕', ic: 'no', back: true, auto: true, on: () => close() });
+    const yes = btn('分解する', { cls: 'danger salvage-yes', on: () => {
+      if (!nav.root()?.contains(yes) || yes.disabled) return;
+      yes.disabled = true; close(); accept();
+    } });
+    close = openModal(panel('conf-panel salvage-panel', head('聖遺物の分解'),
+      el('div', { class: 'conf-body' }, label + '　' + count + '個',
+        el('div', { class: 'salvage-value' }, el('img', { src: icon('mora'), alt: '' }), '+' + U.fmtNum(amount) + ' モラ'),
+        el('div', { class: 'warn' }, '分解した聖遺物は元に戻せません。')),
+      el('div', { class: 'g-foot' }, no, yes)));
   }
 
   /* ============================== RESET ============================== */
   function holdButton(label, onDone, dur) {
     dur = dur || 1000;
     const b = el('button', { class: 'g-btn danger hold', type: 'button' }, el('span', { class: 'hold-fill' }), el('span', { class: 'g-ic x' }, '!'), el('span', null, label));
-    let t0 = 0, raf = 0, done = false;
+    let t0 = 0, raf = 0, done = false, source = '', lastTick = 0;
     const tick = () => {
-      const p = Math.min(1, (performance.now() - t0) / dur); b.style.setProperty('--p', p.toFixed(3));
+      // A closed dialog, backgrounded app or disconnected pad cannot
+      // complete a destructive hold, even if the release event was lost.
+      const now = performance.now();
+      if (!t0 || !nav.root()?.contains(b) || document.hidden ||
+          (source === 'pad' && !G.input.gamepad()?.buttons[0]?.pressed)) { stop(); return; }
+      // Do not count a long rendering stall as time spent confirming.
+      t0 += Math.max(0, now - lastTick - 125);
+      lastTick = now;
+      const p = Math.min(1, (now - t0) / dur); b.style.setProperty('--p', p.toFixed(3));
       if (p >= 1) { done = true; stop(); sfx('denied'); onDone(); return; }
       raf = requestAnimationFrame(tick);
     };
-    function start() { if (t0 || done) return; t0 = performance.now(); b.classList.add('holding'); sfx('uiHover'); raf = requestAnimationFrame(tick); }
-    function stop() { cancelAnimationFrame(raf); t0 = 0; b.classList.remove('holding'); if (!done) b.style.setProperty('--p', 0); }
-    b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { } start(); });
+    function start(kind) {
+      if (t0 || done || document.hidden || !nav.root()?.contains(b)) return;
+      source = kind; lastTick = t0 = performance.now();
+      addEventListener('blur', stop);
+      document.addEventListener('visibilitychange', stop);
+      b.classList.add('holding'); sfx('uiHover'); raf = requestAnimationFrame(tick);
+    }
+    function stop() {
+      cancelAnimationFrame(raf); t0 = 0;
+      removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', stop);
+      b.classList.remove('holding'); if (!done) b.style.setProperty('--p', 0);
+    }
+    b.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || t0) return;
+      e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) { }
+      start('pointer');
+    });
+    b.addEventListener('pointermove', e => {
+      if (!t0 || source !== 'pointer') return;
+      const r = b.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) stop();
+    });
     b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop); b.addEventListener('lostpointercapture', stop);
-    b.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) start(); } });
+    b.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') { e.preventDefault(); e.stopPropagation(); if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) start('key'); } });
     b.addEventListener('keyup', e => { if (e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter') { e.preventDefault(); stop(); } });
     b.addEventListener('blur', stop);
     b.addEventListener('click', e => e.preventDefault());
-    b._holdStart = start; b._holdEnd = stop;
+    b._holdStart = () => start('pad'); b._holdEnd = stop;
     return hoverable(b);
   }
   function reset() {
-    let close;
+    let close, advanced = false;
     const cancel = btn('取り消す', { icon: '✕', ic: 'no', back: true, auto: true, on: () => close() });
-    const del = holdButton('長押しで削除', () => {
-      G.save.reset();
-      try { G.audio.applySettings(); } catch (e) { }
-      try { G.input.setTouchMode(isTouchDevice(), 'reset'); } catch (e) { }
-      applyBodyFlags(); try { G.render.resize(); } catch (e) { }
-      close();
-      toast('データを削除しました');
-      setTimeout(() => title(), 250);
-    });
-    close = openModal(panel('conf-panel', head('データのリセット'),
+    function confirmReset() {
+      if (advanced || !nav.root()?.contains(cancel)) return;
+      advanced = true; close();
+      const S = G.save.data, err = el('div', { class: 'reset-status warn', role: 'alert' });
+      let dismiss;
+      const confirm = btn('削除する', { cls: 'danger reset-yes', icon: '!', ic: 'x', on: () => {
+        if (!nav.root()?.contains(confirm) || confirm.disabled) return;
+        confirm.disabled = true;
+        if (G.save.reset() === false) {
+          err.textContent = '削除できませんでした。データを残しています。';
+          confirm.disabled = false; return;
+        }
+        dismiss();
+        G.audio.applySettings();
+        G.input.setTouchMode(isTouchDevice(), 'reset');
+        applyBodyFlags(); G.render.resize();
+        title({ quick: true }); toast('データを削除しました');
+      } });
+      dismiss = openModal(panel('conf-panel reset-panel', head('本当に削除しますか？'),
+        el('div', { class: 'conf-body' },
+          G.save.status === 'unreadable' ? '読み込めなかったセーブも削除します。' :
+            '出撃 ' + U.fmtNum(S.stats.runs) + ' 回　・　所持モラ ' + U.fmtNum(S.mora),
+          el('div', { class: 'warn' }, 'この端末の冒険データは元に戻せません。'), err),
+        el('div', { class: 'g-foot' },
+          btn('取り消す', { icon: '✕', ic: 'no', back: true, auto: true, on: () => dismiss() }), confirm)));
+    }
+    const del = holdButton('長押しで確認へ', confirmReset);
+    close = openModal(panel('conf-panel reset-panel', head('データのリセット'),
       el('div', { class: 'conf-body' },
         'この端末に保存された、すべてのデータを削除します。',
         el('div', { class: 'del-list' }, ['モラ', '育成', '命ノ星座', '聖遺物', 'スキルブック', 'キャラ・ステージ解放', '記録', '設定'].map(t => el('span', null, t))),
         el('div', { class: 'warn' }, '削除したデータは元に戻せません。'),
-        el('small', { style: 'color:#ece5d899' }, '「長押しで削除」を1秒おしつづけると削除されます')),
-      el('div', { class: 'g-foot' }, cancel, del)));
+        el('small', null, '1秒間押し続けると、最終確認に進みます。')),
+      el('div', { class: 'g-foot' }, cancel, del),
+      el('button', { type: 'button', class: 'g-link reset-next', onclick: confirmReset }, '長押しを使わずに確認へ')));
   }
 
   /* ============================== QUIT ============================== */
   function quit() {
-    G.save.write();
+    const saved = G.save.write();
     gust(() => {
       G.setScene('quit'); G.ui.clearAll();
       G.backdrop && G.backdrop.setMode('dim');
       bgm(null);
-      G.ui.show(el('div', { class: 'quit', 'data-nav': '' },
+      const screen = G.ui.show(el('div', { class: 'quit', 'data-nav': '' },
         el('h2', { class: 'enter', style: '--d:.3s' }, 'おつかれさまでした'),
         el('p', { class: 'enter', style: '--d:.8s' }, '風が、また君を呼ぶ日まで。'),
         el('div', { class: 'enter', style: '--d:1.3s;margin-top:10px' }, btn('タイトルへもどる', { cls: 'glass', icon: '↺', auto: true, back: true, on: () => title() })),
-        el('small', { class: 'enter', style: '--d:1.6s' }, 'データは保存されました。このままタブやアプリを閉じて終了できます。')));
-      setTimeout(() => nav.focusDefault(), 1400);
-      setTimeout(() => { try { window.close(); } catch (e) { } }, 1600);
+        el('small', { class: 'enter', style: '--d:1.6s' }, saved ? 'データは保存されました。このままタブやアプリを閉じて終了できます。' : saveMessage())));
+      setTimeout(() => { if (screen.isConnected) nav.focusDefault(screen); }, 1400);
+      if (saved) setTimeout(() => { if (screen.isConnected) try { window.close(); } catch (e) { } }, 1600);
     }, { sfx: 'ui' });
   }
 
@@ -1027,15 +1190,15 @@ G.screens = (function () {
       stat('会心率', pct(S.critRate)), stat('会心ダメージ', pct(S.critDmg)),
       stat('攻撃速度', pct(S.haste || 1)), stat('元素チャージ効率', pct(S.recharge || 1)),
       stat('攻撃範囲', pct(S.areaMul || 1)), stat('与ダメージ', '+' + pct(S.dmgBonus)),
-      stat('クールタイム', '-' + pct(S.cdr)), stat('回収範囲', (S.pickup || 0).toFixed(1)));
+      stat('クールダウン短縮', pct(S.cdr)), stat('回収範囲', (S.pickup || 0).toFixed(1)));
     let close;
-    const resume = () => { close(); G.game.resume('menu'); sfx('ui'); };
+    const resume = () => { if (G.run !== R || R.over || !R.pauses.has('menu')) return; close(); G.game.resume('menu'); sfx('ui'); };
     const chip = (img, text) => el('span', { class: 'chip' }, img ? el('img', { src: icon(img), alt: '' }) : null, text);
     const pp = panel('pause-panel',
       el('div', { class: 'pause-top' }, el('h2', null, '休憩中'),
         chip(null, '⏱ ' + U.fmtTime(R.time)), chip(null, 'Lv.' + p.level), chip('hilichurl', U.fmtNum(R.kills)), chip('mora', U.fmtNum(Math.floor(R.mora)))),
       el('div', { class: 'g-divider' }),
-      el('div', { class: 'pause-body scroll' },
+      el('div', { class: 'pause-body scroll', tabindex: '0', 'aria-label': '装備とステータス' },
         buildCol(R, build),
         el('div', { class: 'pb-col' }, el('h4', null, 'ステータス'), stats)),
       el('div', { class: 'g-foot' },
@@ -1158,6 +1321,25 @@ G.screens = (function () {
   /** pause-menu build column: PROGRESSION's renderBuild (equipment + evolution recipes) when available, else our list */
   function buildCol(R, fallback) {
     const col = el('div', { class: 'pb-col pb-build' });
+    if (R.lastWarning && R.time - R.lastWarning.time < 45 && !R.bossDefeated) {
+      col.append(el('div', { class: 'pause-goal pause-warning' },
+        el('b', null, '直前の警告　' + U.fmtTime(R.lastWarning.time)), R.lastWarning.text));
+    }
+    const ch = R.char, p = R.player, touch = G.input.touchMode;
+    const cooldown = secs => secs > 0 ? 'あと ' + U.fmtCooldown(secs) + ' 秒' : '発動可能';
+    const burst = p.energy < ch.energyCost ? 'エネルギー ' + Math.floor(p.energy) + ' / ' + ch.energyCost : cooldown(p.burstCd);
+    const controls = el('div', { class: 'pause-kit' },
+      kitRow(ch.normalIcon || 'amber_arrow', R.atkOff ? '停止中' : '自動', ch.normalName, touch ? '左側で移動・攻撃ボタンで切替' : 'WASD・矢印で移動 / X で攻撃切替'),
+      kitRow(ch.skillIcon || 'bunny', touch ? 'スキル' : 'F', ch.skillName, cooldown(p.skillCd)),
+      kitRow(ch.burstIcon || 'rain', touch ? '爆発' : 'Q', ch.burstName, burst));
+    col.append(el('h4', null, ch.name + ' の操作'), controls);
+    if (!Object.values(R.levels).some(v => v > 0)) {
+      const d = stg(R.stageId);
+      col.append(el('div', { class: 'pause-goal' }, el('b', null, d.name),
+        el('span', null, R.scout && !R.scout.done ? 'まずは ' + R.scout.goal + '体討伐で ' + R.scout.reward + ' モラと粒子回収' : '10分後に現れる' + d.bossName + 'を倒そう'),
+        el('small', null, '次のレベルまで あと ' + Math.ceil(p.xpNeed - p.xp) + ' XP')));
+      return col;
+    }
     const fn = G.progressionUI && G.progressionUI.renderBuild;
     if (typeof fn === 'function') {
       const box = el('div', { class: 'pb-ext' });
@@ -1180,7 +1362,8 @@ G.screens = (function () {
   const SRC_NAME = { overloaded: '過負荷', electrocharged: '感電', superconduct: '超電導', swirl: '拡散', shatter: '氷砕き', crystallize: '結晶化', vaporize: '蒸発', melt: '溶解', frozen: '凍結',
     pyro: '炎', hydro: '水', cryo: '氷', electro: '雷', anemo: '風', geo: '岩', physical: '物理', normal: '炎の矢', skill: 'ウサギ伯爵', burst: '矢の雨' };
   const SRC_ICON = { overloaded: 'bomb', electrocharged: 'lightning', superconduct: 'snow', swirl: 'wind', shatter: 'snow', crystallize: 'crystal', vaporize: 'bottle', melt: 'snow', normal: 'amber_arrow', skill: 'bunny', burst: 'rain',
-    pyro: 'bomb', hydro: 'bottle', cryo: 'snow', electro: 'lightning', anemo: 'wind', geo: 'rock' };
+    pyro: 'bomb', hydro: 'bottle', cryo: 'snow', electro: 'lightning', anemo: 'wind', geo: 'rock',
+    burning: 'bomb', quicken: 'lightning', bloom: 'bottle' };
   const REACT_COL = { overloaded: '#ff8a5a', electrocharged: '#d59bff', superconduct: '#b8a8ff', swirl: '#5cf2c8', shatter: '#bfefff', crystallize: '#ffd24a', vaporize: '#ffc28a', melt: '#ffcf9a', frozen: '#9ff0ff' };
   function results(R) {
     G.ui.clearModals();
@@ -1192,7 +1375,7 @@ G.screens = (function () {
     const reacts = Object.values(R.reactions || {}).reduce((a, b) => a + (+b || 0), 0);
     const line = (label, img, cls) => { const b = el('b', null, '0'); const n = el('div', { class: 'res-line ' + (cls || '') }, el('span', null, img ? el('img', { src: icon(img), alt: '' }) : null, label), b); n._b = b; return n; };
     const L = {
-      time: line('生存時間', null, R.time > (prev.bestTime || 0) && (prev.runs || 0) > 0 ? 'new' : ''),
+      time: line('生存時間', null, Math.floor(R.time) > (prev.bestTime || 0) && (prev.runs || 0) > 0 ? 'new' : ''),
       kills: line('撃破数', 'hilichurl', R.kills > (prev.bestKills || 0) && (prev.runs || 0) > 0 ? 'new' : ''),
       combo: line('最大コンボ', null), dmg: line('与ダメージ', null), react: line('元素反応', 'crystal'),
       mora: line('獲得モラ', 'mora', 'mora'), total: line('所持モラ', 'mora', 'mora total'),
@@ -1204,11 +1387,12 @@ G.screens = (function () {
     const dmgList = src.length ? src.map(([k, v]) => {
       const cb = G.combat || {};
       const up = G.upgrades[k];
-      const name = (cb.srcName && cb.srcName(k)) || (up && up.name) || SRC_NAME[k] || '???';
+      const reaction = cb.REACT?.[k];
+      const name = cb.srcName?.(k) || up?.name || reaction?.name || SRC_NAME[k] || 'その他';
       const ic = (cb.srcIcon && cb.srcIcon(k)) || (up && up.icon) || SRC_ICON[k] || 'relic';
       const upEl = up && up.el || (cb.srcName && G.upgrades['bless_' + k] && G.upgrades['bless_' + k].el);
       const gold = (up && up.cat === 'bless') || !!G.upgrades['bless_' + k];
-      const col = gold ? '#ffcf6b' : upEl && G.EL[upEl] ? G.EL[upEl].color : G.EL[k] ? G.EL[k].color : REACT_COL[k] || '#ff9a4a';
+      const col = gold ? '#ffcf6b' : G.EL[upEl]?.color || G.EL[k]?.color || reaction?.color || REACT_COL[k] || '#ff9a4a';
       const bar = el('i', { style: `--c:${col}` }); bars.push([bar, v / maxD]);
       dmgInfo.push({ k, v, name, ic, col, up });
       return el('div', { class: 'dmg-row' + (gold ? ' gold' : '') }, el('img', { src: icon(ic), alt: '' }), el('div', { class: 'dn' }, el('b', null, name), el('div', { class: 'dmg-bar' }, bar)), el('span', { class: 'dv' }, U.fmtNum(v)));
@@ -1228,48 +1412,90 @@ G.screens = (function () {
       defeat: ['DEFEATED', '力尽きた…', 'もう一度、風と共に。'],
       retreat: ['RETURN', '無事に帰還', 'モラを持ち帰った！'],
     }[kind];
-    const again = btn('もう一度', { cls: 'primary', icon: '↻', auto: true, sfx: false, on: () => gust(() => { G.game.leave(); G.startRun(R.charId || 'amber', R.stageId || 'mondstadt'); }) });
+    const again = btn('もう一度', { cls: 'primary', icon: '↻', auto: true, sfx: false, on: () => {
+      if (G.run !== R || busy) return;
+      settle();
+      gust(() => { G.game.leave(); G.startRun(R.charId || 'amber', R.stageId || 'mondstadt'); });
+    } });
+    const returnHome = tab => {
+      if (G.run !== R || busy) return;
+      if (tab) homeTab = tab;
+      home();
+    };
+    const grow = metaState().can.length ? btn('育成へ', { icon: '★', cls: 'res-grow', on: () => returnHome('meta') }) : null;
+    const rewards = [];
+    const award = (image, label, n) => el('span', null, el('img', { src: icon(image), alt: label }), n);
+    if (R.scout?.done) rewards.push(award('mora', '討伐報酬 モラ', '討伐 +' + R.scout.reward));
+    if (R.clearMora) rewards.push(award('chest', '撃破後の宝箱 モラ', '宝箱 +' + U.fmtNum(R.clearMora)));
+    if (R.relicsFound) rewards.push(award('relic', '聖遺物', '×' + R.relicsFound));
+    const rewardLine = rewards.length ? el('div', { class: 'res-reward' }, rewards) : null;
     // what this clear opened up (next stage / characters that can now be bought)
     const nu = kind === 'victory' && UL() ? UL().newlyUnlocked() : { stages: [], chars: [] };
     const unlockLine = nu.stages.length || nu.chars.length ? el('div', { class: 'res-unlock' },
       nu.stages.map(id => el('span', { class: 'ru-chip' }, el('i', { html: SVG_LOCK }), el('b', null, 'NEW'), stg(id).name + ' 解放！')),
       nu.chars.length ? el('span', { class: 'ru-chip ch' }, nu.chars.map(id => el('img', { src: icon((G.data.characters[id] || {}).portrait || id), alt: '' })), el('b', null, 'NEW'), '新しい仲間 ' + nu.chars.length + '人 を解放できる！') : null) : null;
-    again.style.cssText = 'min-width:220px;letter-spacing:.2em';
-    const low = S.settings.reducedFx;
+    const low = reducedMotion();
     const confetti = el('div', { class: 'confetti', 'aria-hidden': 'true' });
-    if (kind === 'victory') {
+    if (kind === 'victory' && !low) {
       const CC = ['#ffd24a', '#ff7a3d', '#5cf2c8', '#3fa9ff', '#c77dff', '#fff7e6', '#9ff0ff'];
       for (let i = 0; i < (low ? 24 : 90); i++) confetti.append(el('i', { style: `--x:${(R01() * 100).toFixed(1)}%;--d:${(R01() * 2.4).toFixed(2)}s;--t:${(2.6 + R01() * 2.4).toFixed(2)}s;--c:${CC[i % CC.length]};--r:${Math.round(R01() * 360)}deg;--dx:${Math.round((R01() - 0.5) * 160)}px;--w:${(5 + R01() * 6).toFixed(1)}px` }));
     }
     const isNew = L.time.classList.contains('new') || L.kills.classList.contains('new');
     const stamp = isNew ? el('div', { class: 'res-stamp' }, el('small', null, 'NEW RECORD'), '新記録！') : null;
+    const skip = el('button', { type: 'button', class: 'res-skip', onclick: () => settle() }, '集計をスキップ ▸▸');
     const scr = el('div', { class: 'results ' + kind, 'data-nav': '' },
-      el('div', { class: 'res-rays' }), confetti,
+      el('div', { class: 'res-rays' }), confetti, skip,
       el('div', { class: 'res-head' }, stamp, el('div', { class: 'rk' }, heads[0]), el('h2', null, heads[1]), el('div', { class: 'res-sub' }, sd.name + '　・　' + heads[2]), unlockLine),
       el('div', { class: 'res-body' },
-        panel('enter-l scroll', el('div', { class: 'res-list' }, Object.values(L))),
+        panel('enter-l scroll', el('div', { class: 'res-list' }, Object.values(L)), rewardLine,
+          G.save.status ? el('div', { class: 'res-unsaved', role: 'alert' }, saveMessage()) : null),
         panel('enter-r scroll', el('h4', { style: 'margin:6px 0 4px;font-size:12px;color:#d3bc8e;letter-spacing:.16em;position:relative;z-index:1' }, 'ダメージ内訳'), el('div', { style: 'position:relative;z-index:1' }, dmgList))),
-      el('div', { class: 'res-foot enter', style: '--d:.9s' }, again, btn('ホームへ', { cls: 'glass', icon: '⌂', back: true, on: () => { G.game.leave(); home(); } })));
+      el('div', { class: 'res-foot enter', style: '--d:.9s' }, again, grow, btn('ホームへ', { cls: 'glass', icon: '⌂', back: true, on: () => returnHome() })));
     scr.querySelectorAll('.res-body > .g-panel').forEach((p, i) => p.style.setProperty('--d', (0.3 + i * 0.15) + 's'));
     G.ui.show(scr);
-    setTimeout(() => nav.focusDefault(scr), 900);
+    scr.querySelectorAll('.res-body > .g-panel').forEach(n => n.tabIndex = 0);
     // staggered count-ups
     const seq = [
       [L.time, 0, R.time, v => U.fmtTime(v)], [L.kills, 0, R.kills], [L.combo, 0, R.maxCombo || 0], [L.dmg, 0, R.damageDealt || 0],
       [L.react, 0, reacts], [L.mora, 0, gained], [L.total, S.mora - gained, S.mora],
     ];
-    seq.forEach(([n, a, b, f], i) => setTimeout(() => {
-      if (!n.isConnected) return;
-      countUp(n._b, a, b, 650, f, () => { n.classList.add('pop'); sfx(n.classList.contains('mora') ? 'mora' : 'xp'); });
-    }, 500 + i * 190));
-    setTimeout(() => bars.forEach(([b, k]) => { b.style.width = Math.max(3, k * 100) + '%'; }), 700);
     if (kind === 'victory') sfx('victory'); else if (kind === 'defeat') sfx('defeat');
-    if (unlockLine) setTimeout(() => { if (unlockLine.isConnected) { unlockLine.classList.add('on'); sfx('star'); } }, 1500);
-    if (stamp) setTimeout(() => { if (stamp.isConnected) { stamp.classList.add('on'); sfx('star'); try { G.input.haptic && G.input.haptic([20, 40, 30]); } catch (e) { } } }, 500 + seq.length * 190 + 500);
+    const timers = [];
+    const at = (delay, fn) => timers.push(setTimeout(() => { if (scr.isConnected && G.run === R) fn(); }, delay));
+    const foot = scr.querySelector('.res-foot');
+    const showBars = () => bars.forEach(([b, k]) => { b.style.width = Math.max(3, k * 100) + '%'; });
+    let finished = false;
+    function settle(animateStamp) {
+      if (finished || !scr.isConnected) return;
+      finished = true; timers.forEach(clearTimeout);
+      if (!animateStamp) scr.classList.add('settled');
+      scr._skipCount = null; foot.inert = false;
+      const refocus = !scr.contains(document.activeElement) || document.activeElement === skip;
+      skip.remove();
+      for (const [n, , value, fmt] of seq) {
+        cancelAnimationFrame(n._b._counter);
+        n._b.textContent = (fmt || U.fmtNum)(value);
+      }
+      showBars(); unlockLine?.classList.add('on'); stamp?.classList.add('on');
+      if (stamp && animateStamp) { sfx('star'); G.input.haptic([20, 40, 30]); }
+      if (refocus) nav.focusDefault(scr);
+    }
+    if (low) { settle(); return; }
+    foot.inert = true;
+    at(1250, () => { foot.inert = false; });
+    scr._skipCount = settle;
+    skip.focus({ preventScroll: true });
+    scr.addEventListener('click', e => { if (!e.target.closest('button')) settle(); });
+    seq.forEach(([n, a, b, f], i) => at(500 + i * 190, () => {
+      countUp(n._b, a, b, 650, f, () => { n.classList.add('pop'); sfx(n.classList.contains('mora') ? 'mora' : 'xp'); });
+    }));
+    at(700, showBars);
+    if (unlockLine) at(1500, () => { unlockLine.classList.add('on'); sfx('star'); });
+    at(500 + seq.length * 190 + 500, () => settle(true));
   }
 
   /* ============================== wiring ============================== */
-  const api = { title, home, settings, reset, quit, pause, results, toast, gust, nav, skillBook };
+  const api = { title, home, settings, reset, quit, pause, results, toast, gust, nav, skillBook, confirmSalvage };
   G.bus.on('requestPause', () => pause());
   G.bus.on('runEnd', R => setTimeout(() => { if (G.run === R) results(R); }, R.victory ? 1600 : R.endReason === 'retreat' ? 250 : 1300));
   G.bus.on('saveReset', () => { homeTab = 'adv'; });

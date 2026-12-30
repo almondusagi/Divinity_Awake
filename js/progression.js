@@ -315,7 +315,10 @@ G.progression = (function () {
     if (R.bossDefeated) R.pendingLevels = 0; // v6: no level-up cards once the stage's god is down
     if (R.pendingLevels > 0 && !G.game.isPaused() && !R.over) {
       R.pendingLevels--;
-      G.bus.emit('levelUp', R.player.level);
+      const level = R.player.level - R.pendingLevels;
+      G.bus.emit('levelUp', level);
+      // Let new builds try the burst during the first elite encounter.
+      if (level <= 3) G.player.addEnergy(R, R.char.energyCost * 0.35);
       openLevelUp(R);
     }
     const b = R.buffs;
@@ -472,6 +475,12 @@ G.progression = (function () {
     return k;
   }
 
+  const firstOffers = {
+    amber: ['amber_normal', 'amber_arrows', 'amber_pierce'],
+    xingqiu: ['xq_blades', 'xq_spin', 'xq_power'],
+    ningguang: ['ng_gems', 'ng_power', 'haste'],
+    chongyun: ['cy_combo', 'cy_arc', 'cy_power'],
+  };
   /** build a level-up offer (array of keys). opts: {avoid:[keys], n} */
   function makeOffer(R, n, opts) {
     opts = opts || {}; n = n || (R.stats && R.stats.offerCount) || 3;
@@ -479,9 +488,12 @@ G.progression = (function () {
     const avoid = opts.avoid || R.lastOffer || [];
     const out = [];
     if (!pool.length) return ['_heal', '_mora'];
-    // first level-up: Amber's three arrow upgrades (spirit of the old game)
+    // First pick teaches the selected character's normal attack.
     if ((R.offerN || 0) === 0 && !opts.avoid) {
-      for (const k of ['amber_normal', 'amber_arrows', 'amber_pierce']) if (pool.indexOf(k) >= 0 && out.length < n) { out.push(k); pool.splice(pool.indexOf(k), 1); }
+      for (const k of firstOffers[R.charId] || []) if (pool.includes(k) && out.length < n) { out.push(k); pool.splice(pool.indexOf(k), 1); }
+    } else if (opts.avoid) {
+      const fresh = pool.filter(k => !avoid.includes(k));
+      if (fresh.length >= n) pool = fresh;
     }
     // rules v6: NEW launchers are never offered on level-up (chest choice only) — available() already skips them
     // weighted fill; avoid all-stat screens
@@ -546,10 +558,13 @@ G.progression = (function () {
     const offer = makeOffer(R); R.lastOffer = offer; R.offerN = (R.offerN || 0) + 1;
     // chaining: several level-ups in a row → "LEVEL UP ×2, ×3…" with rising pitch
     R.lvChain = R.realTime - (R.lastLvCloseT != null ? R.lastLvCloseT : -9) < 0.6 ? (R.lvChain || 1) + 1 : 1;
-    const p = R.player; if (G.fx.levelUpBurst) G.fx.levelUpBurst(p.x, p.y);
+    const p = R.player; // The levelUp event already starts the visual burst.
     G.audio.sfx('levelup', { chain: R.lvChain });
     G.player.heal(R, p.maxHp * 0.08); // every level-up heals a little (kid-friendly)
-    const fin = key => { apply(R, key); R.lastLvCloseT = R.realTime; G.game.resume('levelup'); };
+    const fin = key => {
+      if (R !== G.run || R.over || !R.pauses.has('levelup')) return;
+      apply(R, key); R.lastLvCloseT = R.realTime; G.game.resume('levelup');
+    };
     if (G.debug && G.debug.autopick) { fin(offer[0]); return; }
     G.ui.levelUp(R, offer, fin);
   }
@@ -591,7 +606,7 @@ G.progression = (function () {
       {key:'_choice', choice:true, options:[keys]} slot when a new launcher can be offered — see resolveChoice) */
   function rollChest(R, tier) {
     const C = CHEST[tier] || CHEST.common, got = [];
-    let wantChoice = G.launcherRules && G.launcherRules.canNew(R);
+    let wantChoice = !R.bossDefeated && G.launcherRules && G.launcherRules.canNew(R);
     // 大当たり (golden jackpot): sometimes a chest rolls extra items
     const jp = JACKPOT[tier] && U.chance(JACKPOT[tier][0] * (1 + metaVal('ks_luck')));
     const count = jp ? JACKPOT[tier][1] : C.count;
@@ -622,22 +637,38 @@ G.progression = (function () {
     return got;
   }
 
+  function chestMora(R, tier, jackpot) {
+    const range = CHEST[tier].mora;
+    return Math.round(U.randi(range[0], range[1]) * ((R.stats && R.stats.moraMul) || 1) * (jackpot ? 2 : 1));
+  }
   function openChest(R, tier) {
     tier = CHEST[tier] ? tier : 'common';
-    G.game.pause('chest'); R.lastChestOpenT = R.time;
-    G.bus.emit('chestOpen', { tier });
+    if (!R.bossDefeated) {
+      G.game.pause('chest'); R.lastChestOpenT = R.time;
+      G.bus.emit('chestOpen', { tier });
+    }
     const got = rollChest(R, tier);
-    const C = CHEST[tier];
-    const mora = Math.round(U.randi(C.mora[0], C.mora[1]) * ((R.stats && R.stats.moraMul) || 1) * (got.jackpot ? 2 : 1));
+    const mora = chestMora(R, tier, got.jackpot);
     R.mora += mora;
     R.lastChest = { tier, items: got, mora, jackpot: got.jackpot };
     const flush = () => { for (const g of got) if (g.evo && !g.emitted) { g.emitted = true; G.bus.emit('evolution', { key: g.key }); } };
+    // An ordinary chest can land at the same instant as the final one.
+    // Keep its roll, jackpot and discoveries without interrupting victory.
+    if (R.bossDefeated) {
+      R.clearMora = (R.clearMora || 0) + mora;
+      flush(); G.audio.sfx('mora'); return;
+    }
     if (G.debug && G.debug.autopick) {
       for (const g of got) if (g.choice) resolveChoice(R, g, (G.debug.chestPick && G.debug.chestPick(g.options)) || g.options[0]);
       flush(); G.game.resume('chest'); return;
     }
     let closed = false;
-    G.ui.chest(R, tier, got.map(g => g.key), mora, () => { if (closed) return; closed = true; for (const g of got) if (g.choice) resolveChoice(R, g, g.options[0]); flush(); G.game.resume('chest'); }, got);
+    G.ui.chest(R, tier, got.map(g => g.key), mora, () => {
+      if (closed || R !== G.run || R.over || !R.pauses.has('chest')) return;
+      closed = true;
+      for (const g of got) if (g.choice) resolveChoice(R, g, g.options[0]);
+      flush(); G.game.resume('chest');
+    }, got);
   }
 
   // blessings & milestones
@@ -688,7 +719,7 @@ G.progression = (function () {
   });
 
   const api = {
-    computeStats, previewStats, statRows, initRun, addXp, update, available, makeOffer, reroll, apply, openLevelUp, openChest, evoReady, rollChest, resolveChoice, newLaunchers,
+    computeStats, previewStats, statRows, initRun, addXp, update, available, makeOffer, reroll, apply, openLevelUp, openChest, chestMora, evoReady, rollChest, resolveChoice, newLaunchers,
     def, resonance: RES, constellations: CONST, constellationsOf, constellationLevel, setConstellation, metaDef, metaTree, metaLevels, metaLv, metaChar, migrateMeta, applyCharStars, applyConstellation, checkResonance, checkEvoReady, blessingPool, metaVal, shieldAuraByCombat: false,
   };
   return api;

@@ -67,7 +67,7 @@ G.progressionUI = (function () {
     else h = `<img src="assets/icon_${up.icon || 'relic'}.webp" width="96" height="96" alt="" draggable="false">`;   // width/height = safe fallback size (never the 256px natural size)
     if (up.badge) h += `<b class="pg-badge">${up.badge}</b>`;
     if (up.el && up.cat !== 'stat') h += elBadge(up.el);
-    return `<div class="pg-art${big ? ' big' : ''}">${h}</div>`;
+    return `<div class="pg-art${big ? ' big' : ''}" data-art="${key}">${h}</div>`;
   }
   const CAT = { char: 'アンバー専用', launcher: 'ランチャー', stat: 'ステータス', evo: '進化', special: 'ボーナス', bless: '★5 天啓' };
   const nl = s => String(s || '').replace(/\n/g, '<br>');
@@ -248,8 +248,43 @@ G.progressionUI = (function () {
 .pg-cinfo h4{margin:0;font-size:20px;font-weight:900}
 .pg-cinfo p{margin:0;font-size:14px;line-height:1.45;font-weight:700;color:#e8f1ef}
 .pg-cinfo .pg-cstate{font-size:13px;font-weight:900}
-.pg-clist{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:700;color:#cbd6e8;margin-top:auto}
+.pg-clist{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:5px 12px;font-size:12px;font-weight:700;color:#cbd6e8;margin-top:auto}
 .pg-clist span.on{color:#ffe07a}
+.pg-consp .pg-count {font-variant-numeric:tabular-nums;font-size:13px;color:#ffe4a0;font-weight:900}
+.pg-map .pg-compact {display:none}
+.pg-map .pg-node:focus-visible,.pg-map .pg-node.kfocus {outline:none}
+.pg-map .pg-node:is(:focus-visible,.kfocus) .ring {stroke:#fff;stroke-width:4;filter:drop-shadow(0 0 6px #ffda6a)}
+.pg-map .pg-node.sel text {fill:white}
+.pg-link.earned {stroke-dasharray:1;animation:pgLinkIn .32s ease-out both}
+@keyframes pgLinkIn {from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.pg-consp.still * {animation:none!important;transition:none!important}
+.pg-consp .pg-cinfo {gap:6px;background:linear-gradient(145deg,#1d3050,#0e1b2e);border-color:#d3bc8e66}
+.pg-consp .pg-cstate:empty {display:none}
+.pg-consp .pg-cstate {color:#cddafa}
+.pg-consp .pg-cbuy {min-height:44px}
+.pg-consp .pg-cbuy.poor {filter:none;background:#16243b;border:1px solid #d3bc8e66;color:#ffcf9a;cursor:default}
+.pg-consp .pg-cinfo h4 {display:flex;align-items:center;gap:8px;line-height:1.3}
+.pg-consp .pg-cn {color:#ffdea3;font-size:13px}
+.pg-consp .pg-clist {margin-top:4px}
+@media(max-height:520px) {
+  .pg-consp .pg-ph {margin:0 2px 5px}
+  .pg-consp .pg-cons {display:grid;grid-template-columns:1fr;gap:7px}
+  .pg-consp .pg-map {min-height:0;height:clamp(74px,24vh,112px);border-radius:12px}
+  .pg-map .pg-tall,.pg-consp .pg-clist {display:none}
+  .pg-map .pg-compact {display:block}
+  .pg-consp .pg-cinfo {gap:4px;padding:7px 9px}
+  .pg-consp .pg-cinfo h4 {font-size:16px}
+  .pg-consp .pg-cinfo p {font-size:13px;line-height:1.35}
+  .pg-consp .pg-cbuy {font-size:14px;padding:4px 10px}
+}
+@media(max-height:355px) {
+  .pg-consp .pg-cons {gap:4px}
+  .pg-consp .pg-map {height:68px}
+  .pg-consp .pg-ph h3 {font-size:13px}
+  .pg-consp .pg-cinfo {gap:3px;padding:4px 7px}
+  .pg-consp .pg-cinfo p {font-size:12px}
+  .pg-consp .pg-cbuy {min-height:40px}
+}
 .pg-flare{position:absolute;width:160px;height:160px;margin:-80px 0 0 -80px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#fff 0,#ffe07a 25%,transparent 70%);animation:pgFlare .9s ease-out forwards}
 @keyframes pgFlare{0%{transform:scale(.2);opacity:1}100%{transform:scale(2.4);opacity:0}}
 /* relics */
@@ -292,6 +327,49 @@ G.progressionUI = (function () {
 .pg-rcard .pg-racts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:6px 12px 14px}
 .pg-rcard .pg-cmp{padding:0 14px 6px;font-size:12px;font-weight:900}
 .pg-rcard .pg-cmp.up{color:#7dff8a}.pg-rcard .pg-cmp.down{color:#ff8a7a}
+.pg-rdet.closing {visibility:hidden}
+.pg-rcard .pg-racts .pg-btn,.pg-rbox .pg-btn,.pg-relicp .pg-ph .pg-salv {min-height:44px!important}
+.pg-relicp .pg-ph,.pg-consp .pg-ph {gap:6px;align-items:center}
+.pg-relicp .pg-ph .pg-purse,.pg-consp .pg-ph .pg-purse {display:none}
+.pg-relicp .pg-ph .pg-salv:disabled {opacity:.55;cursor:default}
+.pg-relicp .pg-chip.set {white-space:normal;line-height:1.45}
+.pg-relicp .pg-eq {grid-template-columns:repeat(auto-fit,minmax(min(83px,100%),1fr))}
+.pg-relicp .pg-rp:not(.empty) {padding-top:13px}
+.pg-relicp .pg-inv {grid-template-columns:repeat(auto-fill,minmax(86px,1fr))}
+.pg-rdet .pg-btn:focus-visible,.pg-relicp button:focus-visible,.pg-relic-reveal button:focus-visible {outline:2px solid #fff1bd;outline-offset:2px}
+.pg-ov.pg-relic-reveal .pg-reveal {align-items:stretch;width:min(95vw,928px,calc(100vw - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));gap:clamp(6px,1.35vw,16px);margin-top:-10px}
+.pg-ov.pg-chest.pg-relic-reveal .pg-slot {flex:1;min-width:0;width:auto}
+.pg-ov.pg-chest.pg-relic-reveal .pg-slot .pg-card {height:100%;min-height:0}
+.pg-ov.pg-relic-reveal .pg-card .pg-top {height:clamp(66px,15vh,112px)}
+.pg-ov.pg-relic-reveal .pg-card .pg-body {padding:6px 4px 12px;gap:4px}
+.pg-ov.pg-relic-reveal .pg-card .pg-desc {width:100%;font-size:clamp(12px,1.25vw,14px)}
+.pg-rstat {display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px;line-height:1.4;font-variant-numeric:tabular-nums}
+.pg-rstat span {white-space:nowrap}
+.pg-rstat:first-child {color:#ffe07a;font-weight:900;margin-bottom:3px}
+@media (max-height:520px) {
+  .pg-ov.pg-relic-reveal .pg-card .pg-top {height:clamp(50px,16vh,76px)}
+  .pg-ov.pg-relic-reveal .pg-card .pg-body {padding:3px 2px 5px;gap:1px}
+  .pg-ov.pg-relic-reveal .pg-card .pg-desc {font-size:clamp(11px,1.65vw,13px)}
+  .pg-relic-reveal .pg-rstat {line-height:1.24}
+  .pg-relic-reveal .pg-rstat span {letter-spacing:-.02em}
+  .pg-relic-reveal .pg-new {font-size:11px;padding:1px 4px}
+  .pg-relicp .pg-ph h3,.pg-consp .pg-ph h3 {font-size:15px}
+  .pg-relicp .pg-rbox {flex:1 1 230px}
+  .pg-relicp .pg-rbox img {width:44px;height:44px}
+  .pg-relicp .pg-rbox small {font-size:11px}
+  .pg-relicp .pg-rtop {gap:8px}
+  .pg-rcard {width:min(486px,92vw);max-height:95vh}
+  .pg-rcard .pg-rtop2 {padding:6px 12px}
+  .pg-rcard .pg-rg {font-size:40px}
+  .pg-rcard ul {display:grid;grid-template-columns:1fr 1fr}
+  .pg-rcard .pg-racts {padding:4px 8px 9px}
+  .pg-rcard .pg-racts .pg-btn {padding:4px 12px;font-size:14px}
+}
+@media (max-height:350px) {
+  .pg-ov.pg-relic-reveal .pg-card .pg-top {height:43px}
+  .pg-ov.pg-relic-reveal .pg-card .pg-art {font-size:32px!important}
+  .pg-ov.pg-relic-reveal .pg-card .pg-desc {font-size:11px}
+}
 .pg-empty{grid-column:1/-1;padding:18px;text-align:center;color:#fff9;font-weight:700;font-size:13px}
 @media (max-height:480px){
   .pg-ov{justify-content:flex-start;padding-top:calc(4px + env(safe-area-inset-top,0px))}
@@ -546,6 +624,142 @@ G.progressionUI = (function () {
 .pg-choice-note b{color:#ffe07a}
 @media (max-height:480px){ .pg-choice{justify-content:flex-start} .pg-choice-title{font-size:22px;margin-bottom:4px} .pg-choice-note{margin-top:4px;font-size:11.5px} }
 @media (prefers-reduced-motion:reduce){ .pg-rays,.pg-card .pg-top::before{animation:none} }
+/* Card and frame arrive together. Only the trim responds to a rare landing. */
+.pg-ov .pg-cards:not(.picked) .pg-card {animation-timing-function:linear,ease-in-out; animation-fill-mode:backwards,none}
+@keyframes pgCardIn {
+  0% {transform:translateY(-60px) rotateY(64deg) scale(1.14);opacity:0;animation-timing-function:cubic-bezier(.55,.02,.88,.36)}
+  49% {transform:translateY(0) rotateY(0) scale(1);opacity:1;animation-timing-function:ease-out}
+  61% {transform:translateY(3px) scale(1.025,.975)} 80% {transform:translateY(-1px) scale(.99,1.01)} 100% {transform:none}
+}
+.pg-ov .pg-cards .pg-land {animation-delay:calc(var(--d) + .145s);animation-duration:.38s}
+.pg-ov.fast .pg-cards .pg-land {animation-delay:calc(var(--d) + .07s);animation-duration:.22s}
+.pg-cards.impact .pg-card:not([data-fx="5"])::before {content:"";position:absolute;inset:2px;z-index:5;border:2px solid #ffe8a2;border-radius:inherit;pointer-events:none;animation:pgRipple .46s ease-out both}
+@keyframes pgRipple {0%{opacity:0}15%{opacity:.9;translate:0 3px}40%{translate:0 -2px}63%{translate:0 1px}100%{opacity:0;translate:0 0}}
+.pg-ov .pg-cards.ready:not(.picked) .pg-card:focus-visible,.pg-ov .pg-btn:focus-visible {outline:3px solid #ffebad;outline-offset:4px}
+.pg-cards:not(.picked) .pg-card.sel .pg-key {color:#27354a;background:#ffefbf}
+.pg-cards.picked .pg-card.chosen {transform-origin:center}
+.pg-card .pg-art[data-art="amber_arrows"] img {scale:.76;translate:-16% -10%}
+.pg-card .pg-art[data-art="amber_arrows"]::before {content:"";position:absolute;inset:0;background:url(assets/icon_amber_arrow.webp) center/contain no-repeat;translate:16% 12%;scale:.76;rotate:14deg;filter:drop-shadow(0 3px 2px #1f1021aa)}
+.pg-card .pg-art[data-art="amber_pierce"]::before,.pg-card .pg-art[data-art="amber_pierce"]::after {content:"";position:absolute;inset:14% 36%;border:3px solid #ffedb3;box-shadow:0 0 9px #ff9333,inset 0 0 8px #ff9333;border-radius:50%;rotate:-40deg}
+.pg-card .pg-art[data-art="amber_pierce"]::after {translate:17% -18%;scale:.8;opacity:.75}
+.pg-card .pg-art[data-art="amber_normal"] img {filter:drop-shadow(0 4px 4px #51252a) drop-shadow(0 0 12px #ff953b)}
+.pg-build-mini .pg-brow {flex-wrap:nowrap;max-width:100%}
+.pg-build-mini .pg-bi {min-width:0}
+.pg-next-slot {display:grid;place-items:center;color:#ffe2a6;font-weight:900;font-size:18px;border:1px dashed #ffde9480;box-shadow:none;background:#121c34aa}
+.pg-lvup .pg-build-mini {max-width:min(32vw,440px);bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.pg-lvup .pg-build-mini .pg-recs {max-height:50px;overflow:hidden}
+.pg-cards.ready:not(.picked) .pg-card.sel,.pg-cards.ready:not(.picked) .pg-card:hover {transform:translateY(-3px)}
+.pg-ov .pg-skip {background:#101d33e8;color:#fff4d6;min-height:44px;cursor:pointer;z-index:5}
+.pg-ov .pg-btn {min-height:46px}
+.pg-ov .pg-card .pg-hint {font-size:clamp(12px,1.55vh,14px);text-wrap:balance}
+.pg-ov.still,.pg-ov.still *,.pg-ov.still *::after,.pg-ov.still *::before {animation:none!important;transition:none!important}
+.pg-ov.still .pg-mora.show,.pg-ov.still .pg-slot.instant .pg-card {opacity:1}
+.pg-ov.still .pg-pickring,.pg-ov.still .pg-land {display:none}
+.pg-ov.still.closing {visibility:hidden}
+.pg-ov.still .pg-card:is(:hover,.sel) {transform:none}
+@media (max-height:520px) {
+  .pg-ov.pg-lvup {padding:calc(6px + env(safe-area-inset-top,0px)) 10px calc(5px + env(safe-area-inset-bottom,0px));justify-content:center}
+  .pg-ov .pg-lvtitle {display:flex;align-items:center;gap:12px;margin-bottom:9px}
+  .pg-ov .pg-lvtitle h2 {font-size:clamp(22px,6.6vh,30px)}
+  .pg-ov .pg-lvtitle .pg-lvnum {font-size:13px;margin:0}
+  .pg-ov .pg-cards {gap:clamp(8px,1.6vw,16px);max-width:calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))}
+  .pg-ov .pg-cards .pg-card {width:min(27vw,222px);height:min(296px,calc(100vh - 107px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));min-height:0}
+  .pg-ov .pg-cards:has(> .pg-card:nth-child(4)) .pg-card {width:22vw}
+  .pg-ov .pg-card .pg-top {height:33%}
+  .pg-ov .pg-card .pg-body {padding:5px 7px;gap:3px}
+  .pg-ov .pg-card .pg-desc {font-size:12px;line-height:1.35}
+  .pg-ov .pg-name {font-size:clamp(14px,2.1vw,17px)}
+  .pg-ov .pg-card .pg-hint {padding:2px 4px;font-size:11px;line-height:1.25}
+  .pg-ov .pg-card.sel,.pg-ov .pg-card:hover {transform:translateY(-2px)}
+  .pg-ov .pg-foot {margin-top:10px}
+  .pg-ov .pg-btn {min-height:44px;font-size:14px;padding:6px 18px}
+  .pg-choice {justify-content:center}
+  .pg-choice .pg-choice-title {font-size:20px;margin-bottom:8px}
+  .pg-choice .pg-choice-title small {font-size:12px}
+  .pg-choice .pg-choice-note {margin-top:9px;font-size:12px}
+  .pg-ov .pg-skip {top:3px;border:none;background:transparent}
+  .pg-ov .pg-close {bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+  .pg-ov.pg-chest .pg-reveal {margin-top:-12px}
+  .pg-ov.pg-chest:not(.many) .pg-slot {width:min(28vw,216px)}
+  .pg-ov.pg-chest .pg-slot .pg-card {min-height:0;height:min(288px,calc(100vh - 103px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))}
+  .pg-ov.pg-chest.many .pg-slot {width:17.3vw}
+  .pg-ov.pg-chest.many .pg-slot .pg-hint,.pg-ov.pg-chest.many .pg-slot .pg-cat {display:none}
+  .pg-ov.pg-chest.many .pg-slot .pg-name {font-size:13px;line-height:1.15}
+  .pg-ov.pg-chest.many .pg-slot .pg-desc {font-size:12px;line-height:1.22}
+  .pg-ov .pg-card .pg-cat {top:4px;left:5px;font-size:10px}
+  .pg-ov .pg-card .pg-new {top:4px;right:4px;font-size:11px;padding:2px 5px}
+  .pg-ov .pg-card .pg-hint {text-wrap:pretty}
+  .pg-ov .pg-card .pg-desc {text-wrap:balance}
+  .pg-ov .pg-card .pg-pips {flex-shrink:0}
+  .pg-ov .pg-card .pg-badge {right:-10%}
+  .pg-ov .pg-card .pg-top .pg-art {top:58%;height:76%}
+  .pg-ov .pg-cards:has(> .pg-card:nth-child(4)) .pg-card .pg-cat {font-size:10px}
+}
+@media (max-height:355px) {
+  .pg-ov .pg-card .pg-body {gap:1px;padding:3px 5px}
+  .pg-ov .pg-card .pg-top {height:30%}
+  .pg-ov .pg-card .pg-hint {font-size:11px}
+  .pg-ov .pg-card .pg-stars {font-size:12px}
+  .pg-ov .pg-card .pg-name {font-size:14px}
+  .pg-ov.pg-chest.many .pg-slot .pg-pips {display:none}
+  .pg-ov.pg-chest.many .pg-slot .pg-body {padding:4px}
+  .pg-ov .pg-btn {min-height:42px}
+  .pg-ov .pg-cards:has(> .pg-card:nth-child(4)) .pg-card .pg-cat {display:none}
+}
+/* The constellation and the large tap targets use the same detail pane. */
+.tab-body .pg-metap {overflow:visible;max-height:none}
+.pg-metap .pg-ph {gap:6px;margin-bottom:8px;align-items:center}
+.pg-metap .pg-ph h3 {font-size:18px}
+.pg-metap .pg-ph .pg-purse {display:none}
+.pg-metap .st-prog {gap:6px;margin-left:0}
+.pg-metap .st-modes {display:flex;flex:none;margin-left:auto;background:#0b192b;padding:3px;border:1px solid #d3bc8e44;border-radius:12px}
+.pg-metap .st-modes button {min-height:38px;min-width:50px;border-radius:8px;padding:3px 10px;background:none;border:0;color:#d5dae1;font-size:13px;font-weight:900}
+.st-modes button[aria-pressed=true] {background:#ede1c3;color:#23314a;box-shadow:0 0 12px #f9cc7730}
+.pg-metap [hidden] {display:none}
+.pg-metap.is-list .st-wrap {display:block}
+.pg-metap.is-list .st-info {position:sticky;top:0;background:#102032;z-index:3;box-shadow:0 6px 12px #081324b0}
+.pg-metap.is-list .st-info::before {content:"";position:absolute;inset:-10px -3px auto;height:10px;background:#192640;pointer-events:none}
+.pg-metap .st-info {column-gap:8px;grid-template-columns:minmax(0,1fr) auto}
+.pg-metap .st-info .pg-btn {min-height:46px}
+.pg-metap .st-list {padding-top:8px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.pg-metap .st-list[hidden] {display:none}
+.st-list .st-item {display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:56px;padding:6px 12px;text-align:left;
+  border:1px solid #e1eafa24;border-left:3px solid var(--c);border-radius:10px;color:#fff2d0;font-family:inherit;font-size:14px;line-height:1.3;
+  background:linear-gradient(100deg,#263954,#172237);scroll-margin-top:120px}
+.st-list .st-item.sel {border-color:var(--c);background:linear-gradient(100deg,#384868,#1a2943)}
+.st-list .st-item:is(:hover,:focus-visible),.st-modes button:focus-visible {outline:2px solid #ffecb9;outline-offset:-3px}
+.st-item .pg-orb {width:32px;height:32px;font-size:18px}
+.st-item small {color:#d1daee;font-size:12px}
+.st-item em {display:block;font-weight:700;font-size:12px;color:#d9e4f2;font-style:normal}
+.st-item strong {display:flex;align-items:center;gap:4px;font-size:14px;color:#ffe393}
+.st-item strong img,.st-item strong svg {width:18px;height:18px}
+.st-list .st-item.locked {background:#101c30;color:#bcc9dc}
+.st-list .st-item.locked :is(em,strong) {color:#aebdd6}
+.st-list .st-item.locked .pg-orb {filter:saturate(.5)}
+.st-list .st-item.can strong {color:#a5ffd6}
+.pg-metap .st-name {flex-wrap:wrap;gap:3px 6px}
+.pg-metap .st-up {margin-left:0}
+.pg-metap .st-fx {text-wrap:pretty}
+@media (max-width:1160px),(max-height:520px) {
+  .pg-metap .pg-ph {display:grid;grid-template-columns:1fr auto;gap:0 2px;margin:0 0 6px}
+  .pg-metap .pg-ph h3 {font-size:15px}
+  .pg-metap .st-prog {font-size:11px;letter-spacing:0;gap:2px}
+  .pg-metap .st-prog em {padding:0 3px}
+  .pg-metap .st-modes {grid-column:2;grid-row:1/3;padding:1px;align-self:center}
+  .pg-metap .st-modes button {padding-inline:4px;font-size:12px;min-width:44px;min-height:42px}
+  .pg-metap .st-info {padding:7px;column-gap:5px;row-gap:2px}
+  .pg-metap .st-info .st-br,.pg-metap .st-name .pg-orb {display:none}
+  .pg-metap .st-name {font-size:14px}
+  .pg-metap .st-act {min-width:84px;max-width:106px;gap:2px}
+  .pg-metap .st-info .pg-btn {min-height:44px;font-size:13px;padding:4px 8px;gap:2px}
+  .pg-metap .st-info .st-buy img {width:16px;height:16px}
+  .pg-metap .st-fx,.pg-metap .st-lock,.pg-metap .st-desc {font-size:12px}
+  .pg-metap .st-up {font-size:13px;gap:3px}
+  .st-list .st-item {padding:5px 8px;min-height:48px;gap:6px;grid-template-columns:28px minmax(0,1fr) auto;scroll-margin-top:96px}
+  .st-item .pg-orb {width:26px;height:26px;font-size:15px}
+  .pg-metap.is-list .st-info {top:-4px}
+}
+@media (max-width:670px) { .pg-metap .st-prog em {display:none} }
 `;
   function ensureCss() {
     if (document.getElementById('progression-css')) return;
@@ -637,7 +851,7 @@ G.progressionUI = (function () {
     I.bindHold(card, zoom);
   }
   function sparks(parent, x, y, n, color, spread) {
-    if (G.save.data.settings.reducedFx) n = Math.ceil(n / 3);
+    if (reduced()) return;
     const box = document.createElement('div'); box.className = 'pg-sparks'; parent.append(box);
     for (let i = 0; i < n; i++) {
       const s = document.createElement('i'); s.className = 'pg-spark';
@@ -648,7 +862,7 @@ G.progressionUI = (function () {
     setTimeout(() => box.remove(), 1400);
   }
   function coins(parent, x, y, n, spread, up) {
-    if (G.save.data.settings.reducedFx) n = Math.ceil(n / 3);
+    if (reduced()) return;
     for (let i = 0; i < n; i++) {
       const c = document.createElement('img'); c.className = 'pg-coin'; c.src = 'assets/icon_mora.webp'; c.draggable = false;
       const a = up ? -Math.PI / 2 + (Math.random() - 0.5) * 1.6 : Math.random() * U.TAU, d = (0.5 + Math.random() * 0.5) * spread;
@@ -684,41 +898,79 @@ G.progressionUI = (function () {
   }
 
   /* ------------------------------------------------------------------ LEVEL UP */
-  const reduced = () => !!(G.save.data.settings && G.save.data.settings.reducedFx);
+  const reduced = () => G.save.data.settings.reducedFx || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rightKeys = ['ArrowRight', 'ArrowDown', 'd', 'D', 's', 'S'];
+  const leftKeys = ['ArrowLeft', 'ArrowUp', 'a', 'A', 'w', 'W'];
+  const confirmKeys = ['Enter', ' '];
+  function rewardDialog(ov, title, handler) {
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', title);
+    ov.setAttribute('aria-modal', 'true'); ov.tabIndex = -1;
+    ov.classList.toggle('still', reduced());
+    const close = G.ui.modal(ov);
+    ov.rewardKey = handler;
+    ov.focus({ preventScroll: true });
+    return () => { ov.rewardKey = null; ov.inert = true; close(); };
+  }
+  // Only the current reward handles input. Detached dialogs cannot retain
+  // a global listener or spend a reroll in a subsequent run.
+  addEventListener('keydown', e => {
+    if (G.inspect?.isOpen() || G.scene !== 'run' || !G.run?.pauses.size || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const ov = G.ui.root.querySelector('.pg-ov:not(.closing)');
+    if (!ov?.rewardKey) return;
+    const k = e.key;
+    if (!rightKeys.includes(k) && !leftKeys.includes(k) && !confirmKeys.includes(k)
+      && !['Tab','Escape','r','R','e','E'].includes(k) && !/^[1-9]$/.test(k)) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) ov.rewardKey(k, e.shiftKey);
+  }, true);
+  function nextCard(k, current, count, backwards) {
+    if (leftKeys.includes(k) || (k === 'Tab' && backwards)) return current <= 0 ? count - 1 : current - 1;
+    if (rightKeys.includes(k) || k === 'Tab') return (current + 1) % count;
+    return -1;
+  }
+  function highlight(box, i, focus) {
+    Array.from(box.children).forEach((c, j) => c.classList.toggle('sel', j === i));
+    if (focus && box.children[i]) box.children[i].focus({ preventScroll: true });
+  }
   function levelUp(R, offer, onPick) {
     ensureCss();
     const ov = document.createElement('div'); ov.className = 'pg-ov pg-lvup';
-    const chain = R.lvChain || 1, more = R.pendingLevels || 0, fast = chain > 1;
+    const chain = R.lvChain || 1, more = R.pendingLevels || 0, fast = chain > 1, level = R.player.level - more;
     if (chain > 1) ov.classList.add('chain', 'fast');
     ov.style.setProperty('--chainHue', Math.min(chain - 1, 6) * -18 + 'deg');
     ov.innerHTML = `<div class="pg-rays"></div><div class="pg-lvtitle"><h2>LEVEL UP!${chain > 1 ? `<span class="pg-chainx">×${chain}</span>` : ''}</h2>
-      <div class="pg-lvnum">Lv.${R.player.level - 1} → Lv.${R.player.level}${more ? `<span class="pg-more">つづく！ あと${more}回</span>` : ''}</div></div>
-      <div class="pg-cards"></div><div class="pg-foot"><button class="pg-btn pg-reroll"></button><span class="pg-tip">1〜${offer.length}キー / タップで選ぶ</span></div>
+      <div class="pg-lvnum">Lv.${level - 1} → Lv.${level}${more ? `<span class="pg-more">つづく！ あと${more}回</span>` : level <= 3 ? '　元素エネルギー回復' : ''}</div></div>
+      <div class="pg-cards"></div><div class="pg-foot"><button class="pg-btn pg-reroll"></button><span class="pg-tip">${G.input.touchMode ? '1枚タップして獲得' : '1〜' + offer.length + ' で選択 ・ R で引き直し'}</span></div>
       <div class="pg-build pg-build-mini"></div>`;
     renderBuild(ov.querySelector('.pg-build'), R, true);
-    const close = G.ui.modal(ov);
+    const close = rewardDialog(ov, 'レベルアップ　強化を1つ選択', onKey);
     const box = ov.querySelector('.pg-cards'), rb = ov.querySelector('.pg-reroll');
-    let cur = offer.slice(), sel = -1, done = false, readyT = 0;
+    let cur = offer.slice(), sel = -1, done = false;
     const timers = [];
     function render(flip) {
       timers.forEach(clearTimeout); timers.length = 0;
+      ov.querySelector('.pg-goldban')?.remove();
+      ov.classList.toggle('fast', fast || flip);
       box.classList.remove('ready'); box.innerHTML = '';
+      box.setAttribute('aria-busy', 'true'); rb.disabled = true; sel = -1;
       const step = fast || flip ? 0.07 : 0.15, d0 = flip ? 0 : fast ? 0.02 : 0.12;
       let gold = false;
       cur.forEach((key, i) => {
         const c = makeCard(R, key, { num: i + 1 });
         const fx = +c.dataset.fx, d = d0 + i * step;
         c.dataset.pick = key; c.style.setProperty('--d', d + 's');
-        c.addEventListener('click', () => pick(i));
-        c.addEventListener('pointerenter', () => { setSel(i); G.audio.sfx('uiHover'); });
+        c.addEventListener('click', () => { if (c.parentNode === box && cur[i] === key) pick(i); });
+        c.addEventListener('pointerenter', () => { if (box.classList.contains('ready') && !done) { setSel(i); G.audio.sfx('uiHover'); } });
         cardZoom(c, R, cur, i, k => k[0] === '_' ? 1 : (R.levels[k] || 0) + 1, () => !done);
         const land = document.createElement('i'); land.className = 'pg-land'; c.append(land);
         box.append(c);
         if (fx >= 5) gold = true;
+        if (reduced()) return;
         // landing: rarity-coloured flash + sound (★5 = sparkles + wish sting)
         timers.push(setTimeout(() => {
           if (done || !c.isConnected) return;
           if (fx >= 5) {
+            box.classList.add('impact');
             G.audio.sfx('chestReveal', { rarity: 5 });
             const r = c.getBoundingClientRect(); sparks(ov, r.left + r.width / 2, r.top + r.height * 0.3, 36, '#ffd24a', 240);
             G.fx && G.fx.flash && G.fx.flash('#ffe07a', 0.25);
@@ -726,51 +978,52 @@ G.progressionUI = (function () {
         }, (d + 0.2) * 1000));
       });
       ov.classList.toggle('gold', gold);
-      if (gold && !flip) { const g = document.createElement('div'); g.className = 'pg-goldban'; g.textContent = '★5 天啓カード出現！'; ov.append(g); setTimeout(() => g.remove(), 2000); }
-      readyT = setTimeout(() => box.classList.add('ready'), fast || flip ? 200 : 180 + cur.length * 150);
-      sel = -1;
+      if (gold && !flip && !reduced()) { const g = document.createElement('div'); g.className = 'pg-goldban'; g.textContent = '★5 天啓カード出現！'; ov.append(g); timers.push(setTimeout(() => g.remove(), 2000)); }
       rb.innerHTML = `${glyph('reroll')} 引き直し ×${R.rerolls || 0}`;
-      rb.disabled = !(R.rerolls > 0);
+      function ready() {
+        if (!ov.isConnected || done) return;
+        box.classList.add('ready'); box.removeAttribute('aria-busy');
+        rb.disabled = !(R.rerolls > 0);
+        if (!G.input.touchMode && sel < 0) setSel(0, true);
+      }
+      if (reduced()) ready();
+      else timers.push(setTimeout(ready, (d0 + (cur.length - 1) * step + (fast || flip ? 0.17 : 0.25)) * 1000));
     }
-    function setSel(i) {
-      sel = i; box.querySelectorAll('.pg-card').forEach((c, j) => c.classList.toggle('sel', j === i));
+    function setSel(i, focus) {
+      sel = i; highlight(box, i, focus);
+      if (i === cur.length) rb.focus({ preventScroll: true });
     }
     function pick(i) {
-      if (done || !box.classList.contains('ready') || i < 0 || i >= cur.length) return;
-      done = true; timers.forEach(clearTimeout);
+      if (done || !ov.isConnected || R !== G.run || R.over || !box.classList.contains('ready') || i < 0 || i >= cur.length) return;
+      done = true; timers.forEach(clearTimeout); rb.disabled = true;
       const key = cur[i], chosen = box.children[i];
-      const up = G.progression.def(key), fx = +chosen.dataset.fx || 3;
+      const fx = +chosen.dataset.fx || 3;
       // ui_v6: the chosen card pops & fades in place, and a SMALL copy of its icon (fixed px box) flies into its HUD slot.
       // (the whole card used to shrink toward the build bar — no element is ever shown at an unconstrained size now)
       const r = chosen.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      chosen.style.animation = 'pgChosen .3s ease-out forwards';
+      if (!reduced()) chosen.style.animation = 'pgChosen .3s ease-out forwards';
       chosen.classList.add('chosen'); box.classList.add('picked');
-      flyIcon(key, chosen);
+      if (!reduced()) flyIcon(key, chosen);
       const ring = document.createElement('i'); ring.className = 'pg-pickring'; ring.style.cssText = `left:${cx}px;top:${cy}px;--rc:${RC[fx] || RC[3]}`; ov.append(ring);
       G.audio.sfx('ui'); if (fx >= 4) G.audio.sfx('star', { rarity: fx });
       if (fx >= 5) G.audio.sfx('chestReveal', { rarity: 5 });
       sparks(ov, cx, cy, fx >= 5 ? 50 : 28, RC[fx] || RC[3], fx >= 5 ? 300 : 220);
-      removeEventListener('keydown', onKey, true);
-      setTimeout(() => { close(); onPick(key); }, fast ? 380 : 480);
+      setTimeout(() => { close(); onPick(key); }, reduced() ? 0 : fast ? 380 : 480);
     }
-    function onKey(e) {
-      if (done) return;
-      const k = e.key;
-      if (/^[1-9]$/.test(k)) { e.preventDefault(); e.stopPropagation(); pick(+k - 1); return; }
-      if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'd' || k === 'D') { setSel((sel + 1) % cur.length); G.audio.sfx('uiHover'); }
-      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'a' || k === 'A') { setSel((sel - 1 + cur.length) % cur.length); G.audio.sfx('uiHover'); }
-      else if (k === 'Enter' || k === ' ') { if (sel >= 0) pick(sel); else setSel(0); }
+    function onKey(k, backwards) {
+      if (done || !box.classList.contains('ready')) return;
+      const i = nextCard(k, sel, cur.length + (k === 'Tab' && !rb.disabled ? 1 : 0), backwards);
+      if (i >= 0) { setSel(i, true); G.audio.sfx('uiHover'); }
+      else if (/^[1-9]$/.test(k)) pick(+k - 1);
+      else if (confirmKeys.includes(k)) { if (sel === cur.length) doReroll(); else pick(Math.max(sel, 0)); }
       else if (k === 'r' || k === 'R') doReroll();
-      else return;
-      e.preventDefault(); e.stopPropagation();
     }
     function doReroll() {
       if (done || !(R.rerolls > 0) || !box.classList.contains('ready')) { G.audio.sfx('denied'); return; }
       const n = G.progression.reroll(R, cur); if (!n) return;
-      cur = n; clearTimeout(readyT); G.audio.sfx('chestReveal', { rarity: 3 }); render(true);
+      cur = n; box.classList.remove('impact'); G.audio.sfx('chestReveal', { rarity: 3 }); render(true);
     }
     rb.addEventListener('click', doReroll);
-    addEventListener('keydown', onKey, true);
     render(false);
   }
 
@@ -796,15 +1049,23 @@ G.progressionUI = (function () {
     const ov = document.createElement('div');
     ov.className = 'pg-ov pg-chest t-' + (TIER[tier] ? tier : 'common') + (jackpot ? ' jackpot' : '') + (got.length > 3 ? ' many' : ''); ov.dataset.pick = 'chest';
     ov.style.setProperty('--tc', T.c); ov.style.setProperty('--mc', RC[3]);
-    ov.innerHTML = `<div class="pg-sky"></div><div class="pg-crays"></div><div class="pg-tier">${T.name}${jackpot ? ' <b class="pg-jp">大当たり！</b>' : ''}</div><div class="pg-skip">タップでスキップ ▶▶</div>
+    ov.innerHTML = `<div class="pg-sky"></div><div class="pg-crays"></div><div class="pg-tier">${T.name}${jackpot ? ' <b class="pg-jp">大当たり！</b>' : ''}</div><button class="pg-skip">${G.input.touchMode ? 'タップ' : 'Enter'}でスキップ ▶▶</button>
       <div class="pg-box"><i class="pg-boxglow"></i><img src="assets/icon_${T.icon}.webp" alt="" draggable="false"></div>
       <div class="pg-reveal"></div><div class="pg-mora"><img src="assets/icon_mora.webp" alt=""><span>0</span></div>
       <div class="pg-close"><button class="pg-btn gold" data-pick="ok">OK！</button></div>`;
-    const close = G.ui.modal(ov);
+    const close = rewardDialog(ov, T.name, onKey);
     const reveal = ov.querySelector('.pg-reveal'), boxEl = ov.querySelector('.pg-box'), moraEl = ov.querySelector('.pg-mora'), moraNum = moraEl.querySelector('span');
     const closeRow = ov.querySelector('.pg-close');
-    const timers = [], spins = []; let finished = false, closed = false, moraShown = false;
-    const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+    const timers = [], spins = []; let finished = false, closed = false, moraShown = false, counter = 0;
+    const at = (ms, fn) => timers.push(setTimeout(() => {
+      if (!closed && ov.isConnected && R === G.run && !R.over) fn();
+      else stopSpins();
+    }, ms));
+    closeRow.inert = true;
+    function enableClose() {
+      closeRow.inert = false; closeRow.classList.add('show');
+      closeRow.querySelector('button').focus({ preventScroll: true });
+    }
     const pool = rouletteKeys(R);
     const slots = got.map((g, i) => {
       const s = document.createElement('div'); s.className = 'pg-slot'; s.style.setProperty('--rc', g.evo ? '#ffc34a' : RC[g.rarity || 3]);
@@ -818,7 +1079,7 @@ G.progressionUI = (function () {
     function emitEvo(g) { if (g.evo && !g.emitted) { g.emitted = true; G.bus.emit('evolution', { key: g.key }); } }
     /* rules v6: a chest may hold one 「えらべる！」 slot — the only way to gain a NEW launcher (max 2 kinds per run).
        It spins/stops like the others, then after the reveal a 3-card picker opens; the pick flies into the slot. */
-    const choiceI = got.findIndex(g => g.choice); let choosing = false, choicePick = null;
+    const choiceI = got.findIndex(g => g.choice); let choosing = false, choicePick = null, choiceIndex = -1;
     function choiceCard() {
       const c = document.createElement('div'); c.className = 'pg-card r4 pg-qcard';
       c.innerHTML = `<div class="pg-top"><span class="pg-cat">ティマイオスの贈り物</span><span class="pg-new">選べる！</span><div class="pg-art"><b class="pg-qmark">？</b></div></div>
@@ -837,16 +1098,25 @@ G.progressionUI = (function () {
       g.options.forEach((key, i) => {
         const c = makeCard(R, key, { num: i + 1 }); c.dataset.pick = key; c.style.setProperty('--d', (0.1 + i * 0.13) + 's');
         c.addEventListener('click', ev => { ev.stopPropagation(); pick(i); });
-        c.addEventListener('pointerenter', () => G.audio.sfx('uiHover'));
+        c.addEventListener('pointerenter', () => {
+          if (picked || !box.classList.contains('ready')) return;
+          highlight(box, choiceIndex = i); G.audio.sfx('uiHover');
+        });
+        const land = document.createElement('i'); land.className = 'pg-land'; c.append(land);
         box.append(c);
         cardZoom(c, R, g.options, i, k => (R.levels[k] || 0) + 1, () => !picked);
-        setTimeout(() => { if (c.isConnected && !picked) G.audio.sfx('chestReveal', { rarity: (G.progression.def(key) || {}).rarity || 3 }); }, (0.3 + i * 0.13) * 1000);
+        if (!reduced()) at((0.3 + i * 0.13) * 1000, () => { if (!picked) G.audio.sfx('chestReveal', { rarity: (G.progression.def(key) || {}).rarity || 3 }); });
       });
       panel.addEventListener('click', ev => ev.stopPropagation());
-      G.audio.sfx('star', { rarity: 4 }); G.fx && G.fx.flash && G.fx.flash('#c28bff', 0.2);
-      setTimeout(() => box.classList.add('ready'), 250 + g.options.length * 130);
+      G.audio.sfx('star', { rarity: 4 });
+      function ready() {
+        box.classList.add('ready');
+        if (!G.input.touchMode) highlight(box, choiceIndex = 0, true);
+      }
+      if (reduced()) ready();
+      else at(250 + g.options.length * 130, ready);
       function pick(i) {
-        if (picked || !box.classList.contains('ready') || i < 0 || i >= g.options.length) return;
+        if (picked || closed || R !== G.run || R.over || !box.classList.contains('ready') || i < 0 || i >= g.options.length) return;
         picked = true;
         const key = g.options[i], chosen = box.children[i], slot = slots[choiceI];
         G.progression.resolveChoice(R, g, key);
@@ -856,32 +1126,33 @@ G.progressionUI = (function () {
         const fx = g.rarity || 3;
         G.audio.sfx('ui'); G.audio.sfx('star', { rarity: fx });
         sparks(ov, r.left + r.width / 2, r.top + r.height / 2, 30, RC[fx], 230);
-        setTimeout(() => {
-          panel.classList.add('out'); setTimeout(() => panel.remove(), 320);
+        at(reduced() ? 0 : 460, () => {
+          panel.inert = true;
+          if (reduced()) panel.remove();
+          else { panel.classList.add('out'); at(320, () => panel.remove()); }
           const old = slot.querySelector('.pg-card'); if (old) old.remove();
           slot.style.setProperty('--rc', RC[fx]);
           const nc = makeCard(R, key, { level: Math.max(1, g.level), isNew: g.isNew, result: true, tag: 'div' }); slot.append(nc);
           if (G.inspect) cardZoom(nc, R, [key], 0, () => Math.max(1, g.level || R.levels[key] || 1));
-          slot.classList.remove('instant', 'show'); void slot.offsetWidth; slot.classList.add('show');
+          slot.classList.remove('instant', 'show'); void slot.offsetWidth; slot.classList.add(reduced() ? 'instant' : 'show');
           G.audio.sfx('chestReveal', { rarity: fx });
-          setTimeout(() => { const q = slot.getBoundingClientRect(); sparks(ov, q.left + q.width / 2, q.top + q.height * 0.3, fx >= 4 ? 30 : 16, RC[fx], 200); }, 40);
+          at(40, () => { const q = slot.getBoundingClientRect(); sparks(ov, q.left + q.width / 2, q.top + q.height * 0.3, fx >= 4 ? 30 : 16, RC[fx], 200); });
           if ((G.upgrades[key] || {}).cat === 'launcher' && g.isNew) G.bus.emit('notice', { text: 'ティマイオスの「' + G.upgrades[key].name + '」を手に入れた！', color: '#c28bff' });
           choosing = false;
-          closeRow.classList.add('show');
-          setTimeout(() => { const b = closeRow.querySelector('button'); b && b.focus({ preventScroll: true }); }, 50);
-        }, 460);
+          enableClose();
+        });
       }
       choicePick = pick;
       return true;
     }
     function stopSpins() { spins.forEach(clearInterval); spins.length = 0; }
     function showMora(instant) {
-      if (moraShown || !mora) return; moraShown = true;
+      if (!mora || (moraShown && !instant)) return; moraShown = true;
       moraEl.classList.add('show');
       const lvl = T.lv + (jackpot ? 1 : 0);
-      if (instant) { moraNum.textContent = '+' + U.fmtNum(mora); return; }
+      if (instant) { cancelAnimationFrame(counter); moraNum.textContent = '+' + U.fmtNum(mora); return; }
       const t0 = performance.now(), dur = 500 + lvl * 350;
-      const tick = () => { if (closed) return; const k = Math.min(1, (performance.now() - t0) / dur); moraNum.textContent = '+' + U.fmtNum(mora * U.ease.outCubic(k)); if (k < 1) { requestAnimationFrame(tick); if (Math.random() < 0.3) G.audio.sfx('mora'); } };
+      const tick = () => { if (closed || !ov.isConnected) return; const k = Math.min(1, (performance.now() - t0) / dur); moraNum.textContent = '+' + U.fmtNum(mora * U.ease.outCubic(k)); if (k < 1) { counter = requestAnimationFrame(tick); if (Math.random() < 0.3) G.audio.sfx('mora'); } };
       tick();
       const r = moraEl.getBoundingClientRect();
       // mora fountain: bigger chests = a real geyser of coins
@@ -890,28 +1161,39 @@ G.progressionUI = (function () {
     function finish() {
       if (finished) return; finished = true;
       timers.forEach(clearTimeout); stopSpins();
-      boxEl.remove(); ov.querySelectorAll('.pg-meteor,.pg-bloom,.pg-skip,.pg-evocut,.pg-jpban').forEach(n => n.remove());
+      boxEl.remove(); ov.querySelectorAll('.pg-meteor,.pg-bloom,.pg-skip,.pg-evocut,.pg-jpban,.pg-sparks,.pg-coin').forEach(n => n.remove());
+      ov.style.setProperty('--mc', mc);
       reveal.style.display = '';
-      slots.forEach(s => { s.classList.remove('spinning'); if (!s.classList.contains('show')) s.classList.add('instant'); });
+      slots.forEach(s => { s.classList.remove('spinning', 'show'); s.classList.add('instant'); });
       got.forEach(emitEvo);
       showMora(true);
       if (openChoice()) return; // the OK button appears after the pick
-      closeRow.classList.add('show');
-      setTimeout(() => { const b = closeRow.querySelector('button'); b && b.focus({ preventScroll: true }); }, 50);
+      enableClose();
     }
     function doClose() {
       if (closed || choosing || (choiceI >= 0 && got[choiceI].choice)) return; closed = true; timers.forEach(clearTimeout); stopSpins();
-      removeEventListener('keydown', onKey, true);
+      cancelAnimationFrame(counter);
       got.forEach(emitEvo);
       G.audio.sfx('ui'); close(); done();
     }
     ov.addEventListener('click', e => { if (!finished) { finish(); return; } if (e.target.closest('.pg-close button') || !e.target.closest('.pg-card')) doClose(); });
-    function onKey(e) {
-      if (['Enter', ' ', 'Escape', 'e', 'E'].indexOf(e.key) < 0 && !/^[1-9]$/.test(e.key)) return; e.preventDefault(); e.stopPropagation();
-      if (choosing) { if (/^[1-9]$/.test(e.key) && choicePick) choicePick(+e.key - 1); return; }
-      if (!finished) finish(); else doClose();
+    function onKey(k, backwards) {
+      if (closed) return;
+      if (choosing) {
+        const box = ov.querySelector('.pg-choice .pg-cards.ready:not(.picked)');
+        if (!box || !choicePick) return;
+        const i = nextCard(k, choiceIndex, box.children.length, backwards);
+        if (i >= 0) { highlight(box, choiceIndex = i, true); G.audio.sfx('uiHover'); }
+        else if (/^[1-9]$/.test(k)) choicePick(+k - 1);
+        else if (confirmKeys.includes(k)) choicePick(Math.max(0, choiceIndex));
+        return;
+      }
+      if (k === 'Tab') { ov.querySelector('.pg-skip,.pg-close.show button')?.focus({ preventScroll: true }); return; }
+      if (confirmKeys.includes(k) || k === 'Escape' || k === 'e' || k === 'E') {
+        if (!finished) finish(); else doClose();
+      }
     }
-    addEventListener('keydown', onKey, true);
+    if (reduced()) { finish(); return; }
 
     // --- timeline: box drop → shake (harder for better chests) → burst → meteor that changes colour 青→紫→金 → slot machine ---
     const big = T.lv >= 2;
@@ -961,7 +1243,7 @@ G.progressionUI = (function () {
         } else {
           s.classList.add('show');
           G.audio.sfx('chestReveal', { rarity: g.rarity || 3 });
-          setTimeout(() => { const r = s.getBoundingClientRect(); sparks(ov, r.left + r.width / 2, r.top + r.height * 0.3, g.rarity >= 5 ? 40 : 16, RC[g.rarity || 3], g.rarity >= 5 ? 260 : 150); }, 30);
+          at(30, () => { const r = s.getBoundingClientRect(); sparks(ov, r.left + r.width / 2, r.top + r.height * 0.3, g.rarity >= 5 ? 40 : 16, RC[g.rarity || 3], g.rarity >= 5 ? 260 : 150); });
         }
       });
       t += g.evo ? 3000 : (g.rarity >= 5 ? 700 : 430);
@@ -1034,9 +1316,10 @@ G.progressionUI = (function () {
   }
   function metaLine(key, d, lv) {
     if (key === 'reroll') return `引き直し 合計 <b>${2 + lv}回</b>`;
-    if (d.max === 1) return lv ? '<b>解放済み！</b>' : 'まだ';
-    return `${d.name} <b>${metaFx(d, lv)}</b>`;
+    if (d.max === 1) return lv ? '<b>解放ずみ！</b>' : 'まだ';
+    return `<b>${metaFx(d, lv)}</b>`;
   }
+  let metaView = null;
   /** the character whose home panels are shown (screens.js passes it; fallback = the saved selection) */
   function panelChar(charId) {
     const C = G.data.characters, u = G.save.data.uiSel;
@@ -1052,8 +1335,12 @@ G.progressionUI = (function () {
     const elCol = ((G.EL && G.EL[CH.element]) || {}).color || '#ffd24a';
     container.innerHTML = '';
     const root = document.createElement('div'); root.className = 'pg-panel pg-metap';
-    root.innerHTML = `<div class="pg-ph"><h3>天賦の星図 <small class="pg-who" style="--c:${elCol}"><img src="assets/icon_${CH.portrait || cid}.webp" alt="">${CH.name}</small></h3><span class="st-prog"></span><span class="pg-purse"></span></div>
-      <div class="st-wrap"><div class="st-map"><svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet"></svg></div><div class="st-info"></div></div>`;
+    root.innerHTML = `<div class="pg-ph"><h3>天賦の星図 <small class="pg-who" style="--c:${elCol}"><img src="assets/icon_${CH.portrait || cid}.webp" alt="">${CH.name}</small></h3><span class="st-prog"></span><span class="pg-purse"></span>
+        <div class="st-modes" role="group" aria-label="強化の表示">
+          <button type="button" data-view="map">星図</button><button type="button" data-view="list">一覧</button>
+        </div></div>
+      <div class="st-wrap"><div class="st-map"><svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet"></svg></div>
+        <div class="st-info" aria-live="polite"></div><div class="st-list"></div></div>`;
     container.append(root);
     const svg = root.querySelector('svg'), info = root.querySelector('.st-info'), map = root.querySelector('.st-map');
     const pEl = root.querySelector('.pg-purse'), prog = root.querySelector('.st-prog');
@@ -1062,6 +1349,43 @@ G.progressionUI = (function () {
     const costOf = k => G.data.metaCost(k, lvOf(k), cid);
     const state = k => { const d = DEF(k), l = lvOf(k); if (l >= d.max) return 'max'; if (!open(k)) return 'locked'; return (S.mora || 0) >= costOf(k) ? 'can' : 'open'; };
     let sel = keys.find(k => state(k) === 'can') || keys.find(k => state(k) === 'open') || keys[0];
+    const list = root.querySelector('.st-list'), modes = root.querySelectorAll('.st-modes button');
+    function view(mode) {
+      root.classList.toggle('is-list', mode === 'list');
+      modes.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === mode)));
+      map.hidden = mode !== 'map'; list.hidden = mode !== 'list';
+    }
+    modes.forEach(b => b.addEventListener('click', () => {
+      metaView = b.dataset.view; view(metaView);
+      G.audio.sfx('ui');
+      const sc = container.closest('.tab-body'); if (sc) sc.scrollTop = 0;
+    }));
+    view(metaView || (innerHeight <= 520 || innerWidth < 920 ? 'list' : 'map'));
+    function select(k, useKeys) {
+      sel = k;
+      for (const item of root.querySelectorAll('[data-node],[data-star]')) {
+        const active = (item.dataset.node || item.dataset.star) === k;
+        item.classList.toggle('sel', active); item.setAttribute('aria-pressed', String(active));
+      }
+      drawInfo();
+      if (useKeys) info.querySelector('.st-buy')?.focus({ preventScroll: true });
+      if (!map.hidden) info.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'instant' : 'smooth' });
+      G.audio.sfx('uiHover');
+    }
+    function drawList() {
+      list.innerHTML = keys.map(k => {
+        const d = DEF(k), n = NODES[k], lv = lvOf(k), st = state(k), color = TR.branches[n.br].c;
+        const note = st === 'locked' ? '先に ' + DEF(n.parent).name + ' Lv.1' : d.desc;
+        const cost = st === 'locked' ? glyph('lock') : st === 'max' ? 'MAX' : '<img src="assets/icon_mora.webp" alt="モラ">' + U.fmtNum(costOf(k));
+        return `<button type="button" class="st-item ${st}${sel === k ? ' sel' : ''}" data-star="${k}" style="--c:${color}" aria-pressed="${sel === k}">
+          <i class="pg-orb" style="--c:${color}">${glyph(d.glyph)}</i>
+          <span><b>${d.name}</b> <small>Lv.${lv}/${d.max}</small><em>${note}</em></span><strong>${cost}</strong></button>`;
+      }).join('');
+      for (const b of list.children) {
+        b.addEventListener('click', e => select(b.dataset.star, !e.detail));
+        if (G.inspect) G.inspect.bindHold(b, () => zoomMeta(b.dataset.star));
+      }
+    }
     // static backdrop (stars + faint branch nebulae) built once
     let bg = `<defs><filter id="stGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
       <radialGradient id="stHalo"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".3" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>`;
@@ -1088,7 +1412,8 @@ G.progressionUI = (function () {
         if (lit) links += `<line class="st-flow" style="--c:${col}" x1="${par.x}" y1="${par.y}" x2="${n.x}" y2="${n.y}"/>`;
         const ks = !!d.keystone, r = ks ? R + 3 : R, frac = Math.min(1, l / d.max);
         const shape = ks ? `<polygon class="st-kring" points="0,${-r - 7} ${r + 7},0 0,${r + 7} ${-r - 7},0"/>` : '';
-        nodes += `<g class="st-node ${st}${ks ? ' ks' : ''}${k === sel ? ' sel' : ''}${lit ? ' lit' : ''}" data-node="${k}" tabindex="0" role="button" aria-label="${d.name}" style="--c:${col}" transform="translate(${n.x} ${n.y})">
+        nodes += `<g class="st-node ${st}${ks ? ' ks' : ''}${k === sel ? ' sel' : ''}${lit ? ' lit' : ''}" data-node="${k}" tabindex="0" role="button" aria-pressed="${sel === k}" aria-label="${d.name} Lv.${l} / ${d.max}" style="--c:${col}" transform="translate(${n.x} ${n.y})">
+          <title>${d.name} ・ ${d.desc}</title>
           <circle class="st-halo" r="${r + 16}" fill="url(#stHalo)"/>${shape}
           <circle class="st-hit" r="${r + 9}"/>
           <circle class="st-track" r="${r + 3.5}"/>
@@ -1102,12 +1427,15 @@ G.progressionUI = (function () {
       svg.innerHTML = h;
       svg.querySelectorAll('.st-node').forEach(g => {
         const k = g.dataset.node;
-        g.addEventListener('click', () => { if (sel === k) { buy(k); return; } sel = k; G.audio.sfx('uiHover'); draw(); });
-        g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (sel === k) buy(k); else { sel = k; draw(); } } });
+        g.addEventListener('click', e => select(k, !e.detail));
+        g.addEventListener('keydown', e => {
+          if (!confirmKeys.includes(e.key)) return;
+          e.preventDefault(); if (!e.repeat) select(k, true);
+        });
         if (G.inspect) G.inspect.bindHold(g, () => zoomMeta(k));
       });
       prog.innerHTML = `<b>★ ${have}</b> / ${total}` + (canN ? ` <em class="st-can">強化できる星 ×${canN}！</em>` : isFinite(minNeed) ? ` <em>次の強化まで あと <img src="assets/icon_mora.webp" alt="">${U.fmtNum(minNeed)}</em>` : '');
-      drawInfo();
+      drawList(); drawInfo();
       purse(pEl);
     }
     function drawInfo() {
@@ -1125,7 +1453,12 @@ G.progressionUI = (function () {
       info.innerHTML = `<div class="st-br">${TR.branches[n.br].name} ・ ${CH.name}${d.keystone ? ' ・ <b>要の星</b>' : ''}</div>
         <div class="st-name"><i class="pg-orb" style="--c:${col}">${glyph(d.glyph)}</i><span>${d.name}</span>${up}</div>
         ${plain ? `<div class="st-desc">${d.desc}</div>` : ''}${d.max === 1 ? '' : fx}<div class="st-act">${act}</div>`;
-      const b = info.querySelector('.st-buy'); if (b) b.addEventListener('click', () => buy(k));
+      const b = info.querySelector('.st-buy');
+      if (b) {
+        b.setAttribute('aria-label', d.name + 'を' + U.fmtNum(cost) + 'モラで強化');
+        b.setAttribute('aria-disabled', String(st !== 'can'));
+        b.addEventListener('click', () => { if (b.isConnected && sel === k) buy(k); });
+      }
       if (G.inspect) G.inspect.lens(info.querySelector('.st-name'), () => zoomMeta(k), 'inl');
     }
     /* 拡大ビューア: every star of the map, ←/→ through them */
@@ -1140,7 +1473,7 @@ G.progressionUI = (function () {
         : I.sec('つぎの強化', mora + ' ' + U.fmtNum(cost) + ' モラ' + (st === 'can' ? '　<b>★ いま強化できる！</b>' : '（あと ' + U.fmtNum(cost - (S.mora || 0)) + '）'));
       return { html: `<i class="pg-orb" style="--c:${col}">${glyph(d.glyph)}</i>`, title: d.name, color: col, body,
         sub: TR.branches[n.br].name + ' ・ ' + CH.name + (d.keystone ? ' ・ 要の星' : ''),
-        lv: l >= d.max ? 'MAX' : 'Lv.' + l + ' / ' + d.max, lvMax: l >= d.max, from: svg.querySelector(`.st-node[data-node="${k}"] .st-core`) };
+        lv: l >= d.max ? 'MAX' : 'Lv.' + l + ' / ' + d.max, lvMax: l >= d.max, from: map.hidden ? list.querySelector(`[data-star="${k}"]`) : svg.querySelector(`.st-node[data-node="${k}"] .st-core`) };
     }
     function zoomMeta(k) { G.inspect.open({ index: Math.max(0, keys.indexOf(k)), list: keys.map(x => () => metaOpts(x)) }); }
     function buy(key) {
@@ -1148,7 +1481,7 @@ G.progressionUI = (function () {
       if (st === 'max') return;
       if (st !== 'can') {
         G.audio.sfx('denied');
-        const b = info.querySelector('.st-buy, .st-lock'); b && b.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 200 });
+        const b = info.querySelector('.st-buy, .st-lock'); if (b && !reduced()) b.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 200 });
         return;
       }
       const cost = costOf(key);
@@ -1156,17 +1489,22 @@ G.progressionUI = (function () {
       const maxed = lv + 1 >= d.max;
       G.audio.sfx('mora'); G.audio.sfx('star', { rarity: d.keystone || maxed ? 5 : 4 }); if (maxed) G.audio.sfx('levelup');
       const wasLit = lv > 0;
+      const hadFocus = info.contains(document.activeElement);
       draw();
+      if (hadFocus) (info.querySelector('.st-buy') || root.querySelector(map.hidden ? '.st-item.sel' : '.st-node.sel'))?.focus({ preventScroll: true });
+      if (map.hidden && !reduced()) {
+        info.animate([{ boxShadow: '0 0 16px #ffdf89' }, { boxShadow: '0 0 2px transparent' }], { duration: 430 });
+      }
       // light travels along the link, the node flares, coins + sparks
       const g = svg.querySelector(`.st-node[data-node="${key}"]`), mr = map.getBoundingClientRect();
-      if (g) {
+      if (g && !map.hidden && !reduced()) {
         const r = g.querySelector('.st-core').getBoundingClientRect(), x = r.left - mr.left + r.width / 2, y = r.top - mr.top + r.height / 2;
         const f = document.createElement('div'); f.className = 'pg-flare' + (maxed ? ' big' : ''); f.style.left = x + 'px'; f.style.top = y + 'px'; map.append(f); setTimeout(() => f.remove(), 1000);
         sparks(map, x, y, maxed || d.keystone ? 40 : 22, TR.branches[NODES[key].br].c, maxed ? 170 : 110);
         coins(map, x, y, 8, 80, false);
         g.classList.add('pop');
       }
-      if (!wasLit) {
+      if (!wasLit && !map.hidden && !reduced()) {
         const ln = svg.querySelector(`.st-link[data-link="${key}"]`);
         if (ln) { const s2 = ln.cloneNode(); s2.setAttribute('class', 'st-surge'); svg.insertBefore(s2, svg.querySelector('.st-root')); setTimeout(() => s2.remove(), 900); }
         // children just became reachable: make them blink once
@@ -1195,34 +1533,58 @@ G.progressionUI = (function () {
     const lvl = () => G.progression.constellationLevel(cid);
     container.innerHTML = '';
     const root = document.createElement('div'); root.className = 'pg-panel pg-consp'; root.style.setProperty('--cc', col);
-    root.innerHTML = `<div class="pg-ph"><h3>命ノ星座 — ${CH.name}</h3><span class="pg-purse"></span></div>
-      <div class="pg-cons"><div class="pg-map"><img class="pg-ghost" src="assets/icon_${CH.portrait || cid}.webp" alt=""><svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid meet"></svg></div><div class="pg-cinfo"></div></div>`;
+    root.classList.toggle('still', reduced());
+    root.innerHTML = `<div class="pg-ph"><h3>命ノ星座 — ${CH.name}</h3><span class="pg-count"></span></div>
+      <div class="pg-cons"><div class="pg-map"><img class="pg-ghost" src="assets/icon_${CH.portrait || cid}.webp" alt="">
+        <svg class="pg-tall" viewBox="0 0 400 260"></svg><svg class="pg-compact" viewBox="0 0 330 98"></svg>
+      </div><div class="pg-cinfo" aria-live="polite"></div></div>`;
     container.append(root);
-    const svg = root.querySelector('svg'), info = root.querySelector('.pg-cinfo'), map = root.querySelector('.pg-map'), pEl = root.querySelector('.pg-purse');
-    let sel = Math.min(5, lvl());
-    function draw() {
-      const n = lvl();
-      let h = `<defs><radialGradient id="pgHalo"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="${col}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient></defs>`;
+    const info = root.querySelector('.pg-cinfo'), map = root.querySelector('.pg-map');
+    const compact = NODES.map((_, i) => [28 + 55 * i, i % 2 ? 28 : 59]);
+    let sel = Math.min(5, lvl()), buyAfter = 0;
+    function drawMap(svg, points, n, earned) {
+      const halo = points === compact ? 'pgHaloSmall' : 'pgHalo';
+      let h = `<defs><radialGradient id="${halo}"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="${col}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></radialGradient></defs>`;
       for (let i = 0; i < 40; i++) { const x = (i * 97) % 400, y = (i * 53 + i * i) % 260; h += `<circle cx="${x}" cy="${y}" r="${(i % 3) * 0.4 + 0.5}" fill="#fff" opacity="${0.2 + (i % 4) * 0.12}"/>`; }
-      for (let i = 1; i < NODES.length; i++) h += `<line class="pg-link${i < n ? ' on' : ''}" x1="${NODES[i - 1][0]}" y1="${NODES[i - 1][1]}" x2="${NODES[i][0]}" y2="${NODES[i][1]}"/>`;
-      NODES.forEach(([x, y], i) => {
+      for (let i = 1; i < points.length; i++) h += `<line class="pg-link${i < n ? ' on' : ''}${i === earned ? ' earned' : ''}" ${i === earned ? 'pathLength="1"' : ''} x1="${points[i - 1][0]}" y1="${points[i - 1][1]}" x2="${points[i][0]}" y2="${points[i][1]}"/>`;
+      points.forEach(([x, y], i) => {
         const st = i < n ? 'on' : i === n ? 'next' : 'off';
-        h += `<g class="pg-node ${st}${i === sel ? ' sel' : ''}" data-i="${i}" transform="translate(${x} ${y})"><circle class="halo" r="34"/>
+        h += `<g class="pg-node ${st}${i === sel ? ' sel' : ''}" data-i="${i}" transform="translate(${x} ${y})"
+          role="button" tabindex="0" aria-pressed="${sel === i}" aria-label="C${i+1} ${C[i].name}　${i < n ? '解放ずみ' : i === n ? '次の星' : '未解放'}">
+          <circle class="halo" style="fill:url(#${halo})" r="${points === compact ? 28 : 34}"/>
           <circle class="ring" r="17" fill="#0b1430" stroke="${i < n ? col : '#8ea2d0'}" stroke-width="1.5"/>
           <path transform="translate(-11 -11) scale(.92)" d="${'M12 1.6l3.1 6.9 7.5.8-5.6 5 1.6 7.4L12 17.9l-6.6 3.8L7 14.3l-5.6-5 7.5-.8z'}"/>
-          <text y="33" text-anchor="middle" font-size="12" font-weight="900" fill="${i < n ? col : '#9fb0d0'}">C${i + 1}</text></g>`;
+          <text y="33" text-anchor="middle" font-size="${points === compact ? 15 : 13}" font-weight="900" fill="${i < n ? col : '#c3cee5'}">C${i + 1}</text></g>`;
       });
       svg.innerHTML = h;
-      svg.querySelectorAll('.pg-node').forEach(g => { g.addEventListener('click', () => { sel = +g.dataset.i; G.audio.sfx('uiHover'); draw(); }); if (G.inspect) G.inspect.bindHold(g, () => zoomCons(+g.dataset.i)); });
+      svg.querySelectorAll('.pg-node').forEach(g => {
+        const pick = () => {
+          sel = +g.dataset.i; buyAfter = 0; G.audio.sfx('uiHover'); draw();
+          svg.querySelector('.sel').focus({ preventScroll: true });
+        };
+        g.addEventListener('click', pick);
+        if (G.inspect) G.inspect.bindHold(g, () => zoomCons(+g.dataset.i));
+        g.addEventListener('keydown', e => {
+          if (!confirmKeys.includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+          e.preventDefault(); if (!e.repeat) pick();
+        });
+      });
+    }
+    function draw(earned) {
+      const n = lvl();
+      root.querySelector('.pg-count').textContent = '解放 ' + n + ' / ' + C.length;
+      drawMap(map.querySelector('.pg-tall'), NODES, n, earned);
+      drawMap(map.querySelector('.pg-compact'), compact, n, earned);
       const c = C[sel], owned = sel < n, isNext = sel === n, cost = c.cost;
-      info.innerHTML = `<div class="pg-cn">第${sel + 1}重 ・ C${sel + 1}</div><h4>${c.name}</h4><p>${c.text}</p>
-        <div class="pg-cstate">${owned ? '<span style="color:#7dff8a">✓ 解放済み</span>' : isNext ? '' : `<span style="color:#9fb0d0">先に C${n + 1} を解放しよう</span>`}</div>
-        ${isNext ? `<button class="pg-btn gold pg-cbuy"><img src="assets/icon_mora.webp" alt="" style="width:20px;height:20px;vertical-align:-4px"> ${U.fmtNum(cost)} で解放</button>` : ''}
+      const need = cost - G.save.data.mora;
+      info.innerHTML = `<h4><span class="pg-cn">C${sel + 1}</span>${c.name}</h4><p>${c.text}</p>
+        <div class="pg-cstate">${owned ? '<span style="color:#7dff8a">✓ 解放ずみ</span>' : isNext ? '' : `先に C${n + 1} を解放しよう　・　${U.fmtNum(cost)} モラ`}</div>
+        ${isNext ? `<button class="pg-btn gold pg-cbuy${need > 0 ? ' poor' : ''}"${need > 0 ? ' disabled' : ''}><img src="assets/icon_mora.webp" alt="" style="width:20px;height:20px;vertical-align:-4px"> ${U.fmtNum(cost)}${need > 0 ? ' ／ あと ' + U.fmtNum(need) + ' モラ' : ' で解放'}</button>` : ''}
         <div class="pg-clist">${C.map((x, i) => `<span class="${i < n ? 'on' : ''}">C${i + 1} ${x.short}${i < n ? ' ✓' : ''}</span>`).join('')}</div>`;
       const b = info.querySelector('.pg-cbuy');
-      if (b) { if ((G.save.data.mora || 0) < cost) b.classList.add('poor'); b.addEventListener('click', () => unlock(sel)); }
-      if (G.inspect) { const h = info.querySelector('h4'); h.style.cssText = 'display:flex;align-items:center;gap:8px'; G.inspect.lens(h, () => zoomCons(sel), 'inl'); }
-      purse(pEl);
+      const index = sel;
+      if (b) b.addEventListener('click', () => { if (b.isConnected && !b.disabled) unlock(index); });
+      if (G.inspect) G.inspect.lens(info.querySelector('h4'), () => zoomCons(sel), 'inl');
     }
     /* 拡大ビューア: C1–C6 */
     function consOpts(i) {
@@ -1236,21 +1598,33 @@ G.progressionUI = (function () {
         badge: `<img src="assets/icon_${CH.portrait || cid}.webp" width="34" height="34" alt="">${CH.name}`,
         lv: owned ? '✓ 解放済み' : isNext ? '次に解放' : '未解放', lvMax: owned,
         body: I.sec('効果', c.text) + (owned ? '' : isNext ? I.sec('解放', mora + ' ' + U.fmtNum(c.cost) + ' モラ' + ((G.save.data.mora || 0) >= c.cost ? '　<b>★ いま解放できる！</b>' : ''), 'nx') : I.sec('', '先に C' + (n + 1) + ' を解放しよう')),
-        from: svg.querySelector(`.pg-node[data-i="${i}"] .ring`) };
+        from: Array.from(map.querySelectorAll(`.pg-node[data-i="${i}"] .ring`)).find(b => b.getClientRects().length) };
     }
     function zoomCons(i) { G.inspect.open({ index: i, list: C.map((_, j) => () => consOpts(j)) }); }
     function unlock(i) {
+      // The next star can occupy the same screen position as the last purchase.
+      if (performance.now() < buyAfter) return;
       const n = lvl(), c = C[i]; if (i !== n) return;
       if ((G.save.data.mora || 0) < c.cost) { G.audio.sfx('denied'); return; }
+      buyAfter = performance.now() + 400;
       G.save.data.mora -= c.cost; G.progression.setConstellation(cid, n + 1); G.save.write();
       G.audio.sfx('star'); G.audio.sfx('levelup');
-      const r = map.getBoundingClientRect(), vb = svg.getBoundingClientRect();
-      const sc = Math.min(vb.width / 400, vb.height / 260), ox = (vb.width - 400 * sc) / 2, oy = (vb.height - 260 * sc) / 2;
-      const fx = document.createElement('div'); fx.className = 'pg-flare';
-      fx.style.left = (vb.left - r.left + ox + NODES[i][0] * sc) + 'px'; fx.style.top = (vb.top - r.top + oy + NODES[i][1] * sc) + 'px';
-      map.append(fx); setTimeout(() => fx.remove(), 1000);
-      sparks(map, parseFloat(fx.style.left), parseFloat(fx.style.top), 30, col, 140);
-      sel = Math.min(5, i + 1); draw();
+      const svg = Array.from(map.querySelectorAll('svg')).find(el => el.getClientRects().length);
+      sel = Math.min(5, i + 1); draw(i);
+      if (svg) {
+        svg.querySelector('.sel').focus({ preventScroll: true });
+        const ring = svg.querySelector(`[data-i="${i}"] .ring`);
+        const light = () => {
+          if (!ring.isConnected || reduced()) return;
+          const r = map.getBoundingClientRect(), vb = ring.getBoundingClientRect();
+          const x = vb.left + vb.width / 2 - r.left, y = vb.top + vb.height / 2 - r.top;
+          const fx = document.createElement('div'); fx.className = 'pg-flare';
+          fx.style.left = x + 'px'; fx.style.top = y + 'px';
+          map.append(fx); setTimeout(() => fx.remove(), 1000);
+          sparks(map, x, y, 24, col, 110);
+        };
+        if (!reduced()) setTimeout(light, i ? 310 : 0);
+      }
       G.bus.emit('moraChange', G.save.data.mora);
     }
     draw();

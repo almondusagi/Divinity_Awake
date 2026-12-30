@@ -67,6 +67,12 @@ G.relics = (function () {
     return SETS[key][which];
   }
 
+  function validPiece(p) {
+    const stat = v => v && Object.prototype.hasOwnProperty.call(ST, v.k) && Number.isFinite(v.v);
+    return p && Object.prototype.hasOwnProperty.call(SLOT, p.slot) &&
+      Object.prototype.hasOwnProperty.call(SETS, p.set) && stat(p.main) &&
+      Array.isArray(p.subs) && p.subs.every(stat);
+  }
   function data() {
     const S = G.save.data;
     if (!S.relics || typeof S.relics !== 'object') S.relics = {};
@@ -74,7 +80,7 @@ G.relics = (function () {
     if (typeof r.unopened !== 'number' || !(r.unopened >= 0)) r.unopened = 0;
     if (!Array.isArray(r.owned)) r.owned = [];
     if (!r.equipped || typeof r.equipped !== 'object') r.equipped = {};
-    r.owned = r.owned.filter(p => p && SLOT[p.slot] && p.main && ST[p.main.k] && Array.isArray(p.subs));
+    if (!r.owned.every(validPiece)) r.owned = r.owned.filter(validPiece);
     migrate(r);
     for (const s in r.equipped) if (!r.owned.some(p => p.id === r.equipped[s])) delete r.equipped[s];
     if (!r.nextId) r.nextId = r.owned.reduce((m, p) => Math.max(m, p.id | 0), 0) + 1;
@@ -263,12 +269,14 @@ G.relics = (function () {
     function pieceTile(p, o) {
       o = o || {};
       const b = document.createElement('button');
-      if (!p) { b.className = 'pg-rp empty'; b.innerHTML = `<div class="pg-rg">${glyph(SLOT[o.slot].glyph)}</div><div class="pg-rs">${SLOT[o.slot].name}</div><div class="pg-rs" style="color:#fff6">なし</div>`; return b; }
+      if (!p) { b.disabled = true; b.className = 'pg-rp empty'; b.innerHTML = `<div class="pg-rg">${glyph(SLOT[o.slot].glyph)}</div><div class="pg-rs">${SLOT[o.slot].name}</div><div class="pg-rs" style="color:#fff6">なし</div>`; return b; }
+      b.dataset.relic = p.id;
+      b.setAttribute('aria-label', [SLOT[p.slot].name, '★' + p.rarity, label(p.main.k, p.main.v), o.eq ? '装備中' : '', p.lock ? 'ロック中' : ''].filter(Boolean).join(' '));
       b.className = 'pg-rp r' + p.rarity;
       b.innerHTML = `${p.lock ? `<span class="pg-rl">${glyph('lock')}</span>` : ''}${o.eq ? '<span class="pg-req">装備</span>' : ''}
         <div class="pg-rg pg-rimg" style="--c:${SETS[p.set].c}">${icon(p)}</div>${UI.stars(p.rarity)}
         <div class="pg-rs">${o.full ? SLOT[p.slot].name : ''}${o.full ? '<br>' : ''}${label(p.main.k, p.main.v)}</div>`;
-      b.addEventListener('click', () => detail(p));
+      b.addEventListener('click', () => detail(p, b));
       if (G.inspect) G.inspect.bindHold(b, () => zoomPiece(p, b));
       return b;
     }
@@ -307,10 +315,32 @@ G.relics = (function () {
       root.querySelector('.pg-open').addEventListener('click', openAnim);
       if (G.inspect) { const bi = root.querySelector('.pg-rbox img'); G.inspect.bindTap(bi, () => G.inspect.open({ from: bi, img: 'assets/relic_box.webp', title: 'モンドの遺物', sub: '未開封 ×' + r.unopened, color: '#9fe8c8',
         body: G.inspect.sec('', 'ボスをたおすと 手に入る。「開く！」で 中身がわかるよ') + G.inspect.sec('部位', SLOTS.map(x => x.name).join('・')) }), '大きく見る'); }
-      root.querySelector('.pg-salv').addEventListener('click', () => {
-        const n = salvageMany(p => p.rarity === 4 && !p.lock && !eqIds.has(p.id));
-        if (!n) { G.audio.sfx('denied'); return; }
-        G.audio.sfx('mora'); draw(); G.bus.emit('moraChange', G.save.data.mora);
+      const bulk = root.querySelector('.pg-salv');
+      bulk.disabled = !r.owned.some(p => p.rarity === 4 && !p.lock && !eqIds.has(p.id));
+      bulk.addEventListener('click', () => requestSalvage());
+    }
+    function requestSalvage(piece, after) {
+      const r = data();
+      const eligible = p => !p.lock && !Object.values(r.equipped).includes(p.id) && (piece ? p === piece : p.rarity === 4);
+      const selected = new Set(r.owned.filter(eligible));
+      if (!selected.size) { G.audio.sfx('denied'); return; }
+      const name = piece ? '★' + piece.rarity + ' ' + SLOT[piece.slot].name : '未装備・ロックなしの★4';
+      const amount = piece && piece.rarity === 5 ? 120 : selected.size * 40;
+      G.screens.confirmSalvage(name, selected.size, amount, () => {
+        // Operate on exactly the items previewed, never newly acquired ones.
+        if (data() !== r || r.owned.filter(p => selected.has(p) && eligible(p)).length !== selected.size) return;
+        const before = r.owned, S = G.save.data, coins = S.mora;
+        r.owned = before.filter(p => !selected.has(p));
+        S.mora += amount;
+        if (!G.save.write()) {
+          r.owned = before; S.mora = coins;
+          G.screens.toast('保存できないため、聖遺物を残しました。');
+          return;
+        }
+        if (after) after();
+        G.audio.sfx('mora'); draw(); G.bus.emit('moraChange', S.mora);
+        G.screens.toast('聖遺物 ' + selected.size + '個を分解　+' + U.fmtNum(amount) + ' モラ');
+        focusTile();
       });
     }
     /* ---- 装備プリセット: tap a card to pick it → 装備する / 上書き保存 / 名前を変える / 削除 ---- */
@@ -398,13 +428,20 @@ G.relics = (function () {
       const l = presetsOf(viewChar), cards = [...root.querySelectorAll('.pg-pc')];
       G.inspect.open({ index: i, from, list: l.map((_, j) => () => Object.assign(presetOpts(j), { from: cards[j] || null })) });
     }
-    function salvageMany(f) {
-      const r = data(); let got = 0, n = 0;
-      r.owned = r.owned.filter(p => { if (f(p)) { got += p.rarity === 5 ? 120 : 40; n++; return false; } return true; });
-      if (n) { G.save.data.mora = (G.save.data.mora || 0) + got; G.save.write(); }
-      return n;
+    function focusTile(id) {
+      const tile = Array.from(root.querySelectorAll('.pg-rp[data-relic]')).find(b => b.dataset.relic === String(id));
+      const target = tile || root.querySelector('.pg-inv .pg-rp, .pg-open:enabled') || document.querySelector('[data-tab="relic"]');
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    function detail(p) {
+    function showDialog(ov, title) {
+      ov.dataset.nav = '';
+      ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+      const close = G.ui.modal(ov);
+      G.screens.nav.focusDefault(ov);
+      return () => { if (!ov.inert) { ov.inert = true; close(); } };
+    }
+    function detail(p, opener) {
       const r = data(), eqd = r.equipped[p.slot] === p.id, cur = byId(r.equipped[p.slot]);
       const d = score(p) - score(cur);
       const ov = document.createElement('div'); ov.className = 'pg-rdet';
@@ -416,27 +453,34 @@ G.relics = (function () {
         <div class="pg-racts"><button class="pg-btn gold a-eq" ${eqd ? 'disabled' : ''}>${eqd ? '装備中' : '装備する'}</button>
         <button class="pg-btn a-lock">${glyph('lock')} ${p.lock ? 'ロック解除' : 'ロック'}</button>
         <button class="pg-btn a-salv" ${p.lock || eqd ? 'disabled' : ''}>分解 +${p.rarity === 5 ? 120 : 40}</button>
-        <button class="pg-btn a-x">とじる</button></div></div>`;
-      const shut = () => ov.remove();
+        <button class="pg-btn a-x" data-back data-autofocus>とじる</button></div></div>`;
+      const dismiss = showDialog(ov, SLOT[p.slot].name);
+      const shut = () => { dismiss(); if (opener.isConnected) opener.focus({ preventScroll: true }); else focusTile(p.id); };
       if (G.inspect) { const rg = ov.querySelector('.pg-rtop2 .pg-rg'); G.inspect.bindTap(rg, () => zoomPiece(p, rg), '大きく見る'); G.inspect.lens(rg, () => zoomPiece(p, rg)); }
       ov.addEventListener('click', e => { if (e.target === ov) shut(); });
       ov.querySelector('.a-x').addEventListener('click', () => { G.audio.sfx('ui'); shut(); });
-      ov.querySelector('.a-eq').addEventListener('click', () => { r.equipped[p.slot] = p.id; G.save.write(); G.audio.sfx('relic'); shut(); draw(); });
-      ov.querySelector('.a-lock').addEventListener('click', () => { p.lock = !p.lock; G.save.write(); G.audio.sfx('ui'); shut(); draw(); detail(p); });
-      ov.querySelector('.a-salv').addEventListener('click', () => { salvageMany(x => x.id === p.id); G.audio.sfx('mora'); shut(); draw(); G.bus.emit('moraChange', G.save.data.mora); });
-      document.body.append(ov);
+      ov.querySelector('.a-eq').addEventListener('click', () => { r.equipped[p.slot] = p.id; G.save.write(); G.audio.sfx('relic'); dismiss(); draw(); focusTile(p.id); });
+      const lock = ov.querySelector('.a-lock'), salvage = ov.querySelector('.a-salv');
+      lock.addEventListener('click', () => {
+        p.lock = !p.lock; G.save.write(); G.audio.sfx('ui');
+        lock.innerHTML = glyph('lock') + (p.lock ? ' ロック解除' : ' ロック');
+        salvage.disabled = p.lock || eqd; draw();
+      });
+      salvage.addEventListener('click', () => requestSalvage(p, dismiss));
     }
     function openAnim() {
       const res = open(); if (!res) { G.audio.sfx('denied'); return; }
       draw();
       const best = res.reduce((m, x) => Math.max(m, x.piece.rarity), 4);
       const RC = UI.RC;
-      const ov = document.createElement('div'); ov.className = 'pg-ov pg-chest'; ov.style.position = 'fixed'; ov.style.zIndex = 1000;
+      const ov = document.createElement('div'); ov.className = 'pg-ov pg-chest pg-relic-reveal';
+      const reduced = G.save.data.settings.reducedFx || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) ov.classList.add('still');
       ov.style.setProperty('--tc', '#9fe8c8'); ov.style.setProperty('--mc', RC[best]);
-      ov.innerHTML = `<div class="pg-sky"></div><div class="pg-tier">モンドの遺物</div><div class="pg-skip">タップでスキップ ▶▶</div>
+      ov.innerHTML = `<div class="pg-sky"></div><div class="pg-tier">モンドの遺物</div><button class="pg-skip" data-back data-autofocus>スキップ ▶▶</button>
         <div class="pg-box"><img src="assets/relic_box.webp" alt=""></div><div class="pg-reveal" style="display:none"></div>
-        <div class="pg-close"><button class="pg-btn gold">OK！</button></div>`;
-      document.body.append(ov);
+        <div class="pg-close"><button class="pg-btn gold" disabled>OK！</button></div>`;
+      const dismiss = showDialog(ov, 'モンドの遺物');
       const reveal = ov.querySelector('.pg-reveal'), box = ov.querySelector('.pg-box');
       const timers = [], at = (ms, f) => timers.push(setTimeout(f, ms));
       let finished = false;
@@ -463,19 +507,31 @@ G.relics = (function () {
         reveal.style.display = ''; slots.forEach(s => { if (!s.classList.contains('show')) s.classList.add('instant'); });
         fit();
         ov.querySelector('.pg-close').classList.add('show');
+        const ok = ov.querySelector('.pg-close button');
+        ok.disabled = false; ok.dataset.back = '';
+        if (ov.isConnected) ok.focus({ preventScroll: true });
       }
-      ov.addEventListener('click', e => { if (!finished) return finish(); ov.remove(); draw(); });
+      ov.addEventListener('click', () => {
+        if (!finished) return finish();
+        removeEventListener('resize', onRs);
+        dismiss();
+        const more = root.querySelector('.pg-open:enabled');
+        if (more) more.focus({ preventScroll: true }); else focusTile(res[0].piece.id);
+      });
       G.audio.sfx('chestOpen', { tier: 'relic' });
+      if (reduced) { finish(); G.audio.sfx('chestReveal', { rarity: best }); return; }
       at(200, () => box.classList.add('shake'));
       at(750, () => { box.classList.add('gone'); const m = document.createElement('div'); m.className = 'pg-meteor'; ov.append(m); G.audio.sfx('star', { rarity: best }); });
       at(1500, () => { ov.querySelectorAll('.pg-meteor').forEach(n => n.remove()); const b = document.createElement('div'); b.className = 'pg-bloom'; ov.append(b); reveal.style.display = ''; fit(); });
-      res.forEach((x, i) => at(1700 + i * 420, () => { slots[i].classList.add('show'); G.audio.sfx('chestReveal', { rarity: x.piece.rarity }); }));
+      // Reveal rarer pieces last without reordering the five equipment slots.
+      const order = res.map((x, i) => i).sort((a, b) => res[a].piece.rarity - res[b].piece.rarity);
+      order.forEach((index, i) => at(1700 + i * 420, () => { slots[index].classList.add('show'); G.audio.sfx('chestReveal', { rarity: res[index].piece.rarity }); }));
       at(1700 + res.length * 420 + 200, finish);
     }
     draw();
     return root;
   }
 
-  return { SLOTS, STATS: ST, SETS, data, open, roll, score, applyMods, totals, summary, renderPanel, label,
+  return { SLOTS, STATS: ST, SETS, data, validPiece, open, roll, score, applyMods, totals, summary, renderPanel, label,
     presetsOf, presetSlots, savePreset, applyPreset, renamePreset, deletePreset, MAX_PRESETS: MAX_PRE, MAIN_W, SUB_W, iconSrc, fitReveal };
 })();

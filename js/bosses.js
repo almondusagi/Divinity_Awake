@@ -22,12 +22,19 @@
   function near(R, x, y, d) { const p = R.player; return U.dist(x, y, p.x, p.y) < d; }
   function onS(x, y, m) { return G.render.onScreen(x, y, m); }
   const qlv = () => G.save.data.settings.reducedFx ? 0 : (G.quality ? G.quality.level : 3);
+  // 4 × 2 effects advance with hit time, independent of display frame rate.
+  function hitFrame(ctx, sheet, progress, x, y, size, angle, alpha) {
+    const f = Math.min(7, Math.floor(progress * 8)), w = sheet.width / 4, h = sheet.height / 2;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = alpha;
+    ctx.drawImage(sheet, (f % 4) * w, (f >> 2) * h, w, h, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
   function count(R, type) { let n = 0; for (const h of R.hazards) if (h.type === type && !h.done) n++; return n; }
   /* flipbook effects from the owner pack (4×2 sheets, row-major, played once): drawn in the air layer via a visual hazard */
   function sheetDrawA(ctx, h, t) {
     const im = G.assets.img[h.img]; if (!im) return;
     const f = Math.min(7, Math.floor(h.t * h.fps)), cw = im.width / 4, ch = im.height / 2;
-    ctx.globalCompositeOperation = h.add ? 'lighter' : 'source-over'; ctx.globalAlpha = h.alpha || 1;
+    ctx.globalCompositeOperation = h.add ? 'lighter' : 'source-over'; ctx.globalAlpha = (h.alpha || 1) * (near(G.run, h.x, h.y, h.w * 0.5) ? 0.55 : 1);
     ctx.translate(h.x, h.y); if (h.ang) ctx.rotate(h.ang);
     ctx.drawImage(im, (f & 3) * cw, (f >> 2) * ch, cw, ch, -h.w / 2, -h.h / 2, h.w, h.h);
     if (h.ang) ctx.rotate(-h.ang); ctx.translate(-h.x, -h.y);
@@ -36,7 +43,7 @@
   function noop() { }
   /** play fx_lightning_slash / fx_dendro_burst at (x,y) rotated by ang, size w×h (world units) */
   function sheet(R, img, x, y, ang, w, h, o) {
-    if (!G.assets.img[img]) return null;
+    if (!G.assets.img[img] || qlv() < 1) return null;
     const fps = (o && o.fps) || 12;
     return hz(R, { type: 'sheetFx', img, x, y, ang: ang || 0, w, h, fps, add: !!(o && o.add), alpha: o && o.alpha, life: 8 / fps, dmg: 0, upd: noop, drawA: sheetDrawA });
   }
@@ -118,9 +125,27 @@
     void c; void s;
   }
   function laneDrawA(ctx, h, t) {
-    if (!h.fired) return;
+    if (!h.fired) {
+      // Draw escape marks perpendicular to the actual strike, just outside
+      // the player's collision boundary. They disappear as soon as it is safe.
+      const p = G.run.player;
+      if (h.style !== 'musou' || !inLane(p, h.x, h.y, h.ang, h.len, h.w)) return;
+      const along = (p.x - h.x) * Math.cos(h.ang) + (p.y - h.y) * Math.sin(h.ang);
+      const edge = h.w / 2 + p.r + 0.14;
+      ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.ang);
+      ctx.translate(along, 0); ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let side = -1; side <= 1; side += 2) {
+        ctx.moveTo(-0.29, side * edge);
+        ctx.lineTo(0, side * (edge + 0.33));
+        ctx.lineTo(0.29, side * edge);
+      }
+      ctx.lineWidth = 0.26; ctx.strokeStyle = '#20142e'; ctx.stroke();
+      ctx.lineWidth = 0.14; ctx.strokeStyle = '#fff1a3'; ctx.stroke();
+      ctx.restore(); return;
+    }
     const k = Math.min(1, (h.t - h.delay) / Math.max(0.01, h.life)), c = Math.cos(h.ang), s = Math.sin(h.ang);
-    const x2 = h.x + c * h.len, y2 = h.y + s * h.len, lift = h.lift || 0.9, a = 1 - k;
+    const x2 = h.x + c * h.len, y2 = h.y + s * h.len, lift = h.lift || 0.9, a = (1 - k) * (h.style === 'musou' ? 0.48 : 1);
     const grow = Math.min(1, (h.t - h.delay) / 0.07);
     const mx = h.x + c * h.len * grow, my = h.y + s * h.len * grow;
     ctx.lineCap = 'round';
@@ -244,12 +269,13 @@
   function meteorDrawA(ctx, h, t) {
     const k = Math.min(1, h.t / h.delay); if (k < 0.35) return;
     const f = (k - 0.35) / 0.65, z = (1 - f) * (1 - f) * 24, ox = (1 - f) * 7;
-    const MI = G.assets.img.fx_meteor, mx = MI ? h.x + ox : h.x - ox, my = h.y - z - 1.2, sz = h.r * 1.25;
-    if (MI) { // sprite: rock sits at ~(33%, 66%) of the image, trail up-right
-      FX().darkAura(ctx, mx, my, sz * 0.8, t + h.seed, 0.9);
-      const S = sz * 2.6; ctx.drawImage(MI, mx - S * 0.33, my - S * 0.66, S, S);
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.45; ctx.drawImage(G.assets.glow('#ffd24a', 64), mx - sz * 1.4, my - sz * 1.4, sz * 2.8, sz * 2.8);
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    const mx = h.x + ox, my = h.y - z - 1.2, sz = h.r * 1.25;
+    const stone = G.assets.img.fx_meteor;
+    if (stone && qlv() >= 1) {
+      const side = sz * 1.85;
+      ctx.save(); ctx.translate(mx, my);
+      if (near(G.run, mx, my + 1, sz * 0.7)) ctx.globalAlpha = 0.46;
+      ctx.drawImage(stone, -side * 0.35, -side * 0.68, side, side); ctx.restore();
       return;
     }
     // fiery trail + dark aura
@@ -432,7 +458,8 @@
             set(e, 'musouWind', 1.75 * (e.enraged ? 0.85 : 1)); e.charge = { type: 'musou', k: 0 };
             const a = Math.atan2(ny, nx), L = 44;
             e.laneHz = lane(R, e, { x: p.x - Math.cos(a) * L / 2, y: p.y - Math.sin(a) * L / 2, ang: a, len: L, w: 4.2, delay: e.stDur, life: 0.6, dmg: e.dmg * 2.2, color: '#e0b0ff', style: 'musou', src: 'musou', lift: 1.2, onFire: musouFire });
-            notice('夢想の一太刀！ 横へにげて！', '#c77dff'); sfx('bossWarning'); sfx('beamCharge', e);
+            const escape = Math.abs(nx) > Math.abs(ny) ? '上下' : '左右';
+            notice('夢想の一太刀！ ' + escape + 'に逃げて！', '#c77dff'); sfx('bossWarning'); sfx('beamCharge', e);
           }
           return vel(0, 0);
         }
@@ -519,9 +546,16 @@
       h.fired = true; h.done = true;
       if (inCircle(p, h.x, h.y, h.r)) hurtP(R, h);
       FX().ring(h.x, h.y, h.r * 1.4, 0.4, 0.3, '#8fd13a');
-      G.fx.burst && G.fx.burst(h.x, h.y - 0.3, 12, '#b6ff6a', { max: 7, life: 0.45 });
-      sheet(R, 'fx_dendro_burst', h.x, h.y - 0.5, 0, h.r * 2.6, h.r * 2.6, { add: true, fps: 16 });
-      FX().burst(h.x, h.y - 0.3, h.r * 0.8, 0);
+      const leaves = G.assets.img.fx_dendro_burst;
+      if (leaves && qlv() >= 2) {
+        R.props.push({ x: h.x, y: h.y, t: 0, ground: true,
+          update(r, dt, o) { o.t += dt; return o.t < 0.42 && qlv() >= 2; },
+          draw(ctx, o) { hitFrame(ctx, leaves, o.t / 0.42, o.x, o.y - 0.3, h.r * 2.8, h.seed, 0.85); }
+        });
+      } else {
+        G.fx.burst && G.fx.burst(h.x, h.y - 0.3, 12, '#b6ff6a', { max: 7, life: 0.45 });
+        FX().burst(h.x, h.y - 0.3, h.r * 0.8, 0);
+      }
       FX().sfx('explosion', h.x, h.y);
     }
   }
@@ -554,25 +588,25 @@
     const k = Math.min(1, h.t / h.delay), post = h.fired ? 1 - (h.t - h.delay) / h.life : 1, R0 = h.R * U.ease.outCubic(Math.min(1, h.t / 0.6));
     ctx.globalAlpha = (0.3 + 0.35 * k) * post; ctx.fillStyle = h.fired ? '#8fd13a' : '#14002a';
     ctx.beginPath(); ctx.arc(h.x, h.y, R0, 0, TAU); ctx.fill();
-    const DP = G.assets.img.fx_dream_pattern;
-    if (DP) { // owner-pack decal: slowly rotating, glowing brighter as the dream closes
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (0.35 + 0.5 * k) * post;
-      const rt = t * 0.25; ctx.translate(h.x, h.y); ctx.rotate(rt); ctx.drawImage(DP, -R0, -R0, R0 * 2, R0 * 2); ctx.rotate(-rt * 2);
-      ctx.globalAlpha = 0.25 * k * post; ctx.drawImage(DP, -R0 * 0.55, -R0 * 0.55, R0 * 1.1, R0 * 1.1); ctx.rotate(rt); ctx.translate(-h.x, -h.y);
-      ctx.globalCompositeOperation = 'source-over';
+    // Keep the warning rim and the safe zones above the moving pattern.
+    const pattern = G.assets.img.fx_dream_pattern;
+    if (pattern && qlv() >= 2) {
+      ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.t * 0.18);
+      ctx.globalAlpha = (0.20 + 0.22 * k) * post;
+      ctx.drawImage(pattern, -R0, -R0, R0 * 2, R0 * 2);
+      ctx.restore();
     } else {
-    // rotating mandala of leaves / rings (generic pattern)
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = (0.25 + 0.4 * k) * post; ctx.strokeStyle = k > 0.8 ? '#b6ff4a' : '#6ad13a'; ctx.lineWidth = 0.08;
-    for (let ring = 1; ring <= 3; ring++) { ctx.beginPath(); ctx.arc(h.x, h.y, R0 * ring / 3.2, 0, TAU); ctx.stroke(); }
-    const n = 12, rot = t * 0.4;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) { const a = rot + i / n * TAU, c = Math.cos(a), s = Math.sin(a); ctx.moveTo(h.x + c * R0 * 0.3, h.y + s * R0 * 0.3); ctx.quadraticCurveTo(h.x + Math.cos(a + 0.35) * R0 * 0.7, h.y + Math.sin(a + 0.35) * R0 * 0.7, h.x + c * R0, h.y + s * R0); }
-    ctx.stroke();
-    ctx.strokeStyle = '#a24dff'; ctx.globalAlpha = (0.2 + 0.3 * k) * post; ctx.beginPath();
-    for (let i = 0; i < n; i++) { const a = -rot * 1.3 + i / n * TAU; ctx.moveTo(h.x + Math.cos(a) * R0 * 0.55, h.y + Math.sin(a) * R0 * 0.55); ctx.lineTo(h.x + Math.cos(a + 0.26) * R0 * 0.8, h.y + Math.sin(a + 0.26) * R0 * 0.8); }
-    ctx.stroke();
-    ctx.globalCompositeOperation = 'source-over';
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (0.25 + 0.4 * k) * post; ctx.strokeStyle = k > 0.8 ? '#b6ff4a' : '#6ad13a'; ctx.lineWidth = 0.08;
+      for (let ring = 1; ring <= 3; ring++) { ctx.beginPath(); ctx.arc(h.x, h.y, R0 * ring / 3.2, 0, TAU); ctx.stroke(); }
+      const n = 12, rot = t * 0.4;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) { const a = rot + i / n * TAU, c = Math.cos(a), s = Math.sin(a); ctx.moveTo(h.x + c * R0 * 0.3, h.y + s * R0 * 0.3); ctx.quadraticCurveTo(h.x + Math.cos(a + 0.35) * R0 * 0.7, h.y + Math.sin(a + 0.35) * R0 * 0.7, h.x + c * R0, h.y + s * R0); }
+      ctx.stroke();
+      ctx.strokeStyle = '#a24dff'; ctx.globalAlpha = (0.2 + 0.3 * k) * post; ctx.beginPath();
+      for (let i = 0; i < n; i++) { const a = -rot * 1.3 + i / n * TAU; ctx.moveTo(h.x + Math.cos(a) * R0 * 0.55, h.y + Math.sin(a) * R0 * 0.55); ctx.lineTo(h.x + Math.cos(a + 0.26) * R0 * 0.8, h.y + Math.sin(a + 0.26) * R0 * 0.8); }
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
     }
     // danger rim
     ctx.globalAlpha = 0.9 * post; ctx.strokeStyle = '#0c0012'; ctx.lineWidth = 0.14; ctx.beginPath(); ctx.arc(h.x, h.y, R0, 0, TAU); ctx.stroke();

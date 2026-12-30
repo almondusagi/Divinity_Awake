@@ -295,6 +295,19 @@ G.data.stages = {
       snipers: ['spitter', 'spitter', 'dendroshaman'], last: ['mercenary', 'dendrobig', 'dendroslime', 'mote', 'dendroshaman'],
     }),
   };
+
+  // v6 already supplies distinct regional enemies with their own AI and art.
+  // Preload only the active stage. Keep the base atlases as a fallback.
+  function patrol(stage, scout, guardian, effects) {
+    const enemy = G.data.enemies;
+    enemy[scout].fallbackAtlas = enemy.mote.atlas;
+    enemy[guardian].fallbackAtlas = enemy[stage.elite].atlas;
+    stage.sheets = [enemy[scout].atlas, enemy[guardian].atlas];
+    stage.effects = effects;
+  }
+  patrol(S.liyue, 'spearman', 'rock_drake', ['rock_pillar', 'meteor']);
+  patrol(S.inazuma, 'ronin', 'storm_sentinel', ['lightning_slash']);
+  patrol(S.sumeru, 'mercenary', 'mushroom_beast', ['dendro_burst', 'dream_pattern']);
 })();
 
 /* ---------------- 天賦の星図 (owner: TALENT) — permanent upgrades bought with Mora, PER CHARACTER (v6) ----------------
@@ -452,6 +465,9 @@ G.data.metaCostOld = function (key, level) {
    Un-upgraded: Lv2–3 in the first minute, ~Lv6 at 3:00. With 風の知恵/回収 + more kills the same curve flies by
    (maxed save: ~Lv20 at 3:00, 40+ in a full run). */
 G.data.xpNeed = function (level) {
+  // Two quick choices to establish the build before the first elite.
+  if (level === 1) return 10;
+  if (level === 2) return 24;
   const n = level - 1;
   return Math.round(16 + 14 * n + 2 * n * n + 0.06 * n * n * n);
 };

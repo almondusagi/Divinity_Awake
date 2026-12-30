@@ -71,10 +71,13 @@ G.player = (function () {
     // regen from stats (e.g. relic / upgrade)
     if (S.regen > 0 && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + S.regen * dt);
     // cooldowns
-    p.skillCd = Math.max(0, p.skillCd - dt); p.burstCd = Math.max(0, p.burstCd - dt);
+    const waiting = p.burstCd > 0;
+    p.skillCd = p.skillCd > dt + 1e-8 ? p.skillCd - dt : 0;
+    p.burstCd = p.burstCd > dt + 1e-8 ? p.burstCd - dt : 0;
+    if (waiting && !p.burstCd && p.energy >= R.char.energyCost) G.bus.emit('burstReady');
     // actions
-    if (G.input.consume('skill')) G.weapons.trySkill(R);
-    if (G.input.consume('burst')) G.weapons.tryBurst(R);
+    if (G.input.consume('skill', p.skillCd)) G.weapons.trySkill(R);
+    if (G.input.consume('burst', p.energy >= R.char.energyCost ? p.burstCd : 0)) G.weapons.tryBurst(R);
     if (G.input.consume('atkToggle')) {
       R.atkOff = !R.atkOff; G.bus.emit('atkToggle', R.atkOff);
       G.bus.emit('notice', { text: R.atkOff ? '通常攻撃 停止' : '通常攻撃 再開', color: R.atkOff ? '#ff9d8a' : '#9ffff0' });
@@ -90,7 +93,7 @@ G.player = (function () {
 
   /** damage the player; returns HP actually lost. src: {x,y,kind,element} */
   function hurt(R, amount, src) {
-    const p = R.player; if (p.invuln > 0 || R.over || p.hp <= 0) return 0;
+    const p = R.player; if (p.invuln > 0 || R.over || R.bossDefeated || p.hp <= 0) return 0;
     const S = R.stats;
     let dmg = amount * 100 / (100 + S.def);
     dmg *= (1 - (S.dmgReduction || 0));
@@ -105,7 +108,7 @@ G.player = (function () {
       G.audio.sfx('hurt');
       G.bus.emit('playerHurt', { amount: dmg, src });
       if (p.hp <= 0) {
-        if (S.revival && !p.revived) { p.revived = true; p.hp = Math.round(p.maxHp * 0.5); p.invuln = 3; G.bus.emit('revive'); G.fx.revive && G.fx.revive(p.x, p.y); }
+        if (S.revival && !p.revived) { p.revived = true; p.hp = Math.round(p.maxHp * 0.5); p.invuln = 3; G.bus.emit('revive'); }
         else { p.hp = 0; }
       }
     }
@@ -123,7 +126,7 @@ G.player = (function () {
     const p = R.player; const cost = R.char.energyCost;
     const was = p.energy >= cost;
     p.energy = Math.min(cost, p.energy + amount * R.stats.recharge);
-    if (!was && p.energy >= cost) G.bus.emit('burstReady');
+    if (!was && p.energy >= cost && !(p.burstCd > 0)) G.bus.emit('burstReady');
   }
 
   function addShield(R, amount, time) {
@@ -132,6 +135,11 @@ G.player = (function () {
 
   /* ---- visuals (owner: VFX) ---- */
   const vis = { lastT: 0, dustT: 0, emberT: 0, lastFx: 0, lastFy: 1, sparkT: 0 };
+  function drawBody(ctx, body, lean) {
+    if (lean) { ctx.save(); ctx.translate(body.x, body.y); ctx.rotate(lean); ctx.translate(-body.x, -body.y); }
+    G.render.drawActor(ctx, body);
+    if (lean) ctx.restore();
+  }
   function draw(ctx) {
     const R = G.run, p = R.player, t = G.time, fx = G.fx;
     const reduced = G.save.data.settings.reducedFx;
@@ -198,9 +206,9 @@ G.player = (function () {
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     };
     orb(false);
-    if (lean) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(lean); ctx.translate(-p.x, -p.y); }
-    G.render.drawActor(ctx, { atlas: (G.run && G.run.char && G.run.char.atlas) || 'amber', x: p.x, y: p.y, h: p.h, face, anim: p.anim, flash: p.flash, alpha: blink ? 0.45 : 1, sx: 1 - bob * 0.5 + sq * 0.8, sy: 1 + bob - sq });
-    if (lean) ctx.restore();
+    vis.lean = lean;
+    vis.body = { atlas: R.char.atlas || 'amber', x: p.x, y: p.y, h: p.h, face, anim: p.anim, flash: p.flash, alpha: blink ? 0.68 : 1, sx: 1 - bob * 0.5 + sq * 0.8, sy: 1 + bob - sq };
+    drawBody(ctx, vis.body, lean);
     orb(true);
     if (p.burstGuard > 0) drawGuard(ctx, p, el, t);
     // 狙い撃ち wind-up: a hot glow gathers at the bow
@@ -211,6 +219,19 @@ G.player = (function () {
       ctx.drawImage(G.assets.glow('#ff7a3d', 64), bx - s, by - s, s * 2, s * 2);
       ctx.globalAlpha = 0.9; ctx.drawImage(G.assets.glow('#fff1c8', 32), bx - s * 0.35, by - s * 0.35, s * 0.7, s * 0.7);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+    if (p.shield > 0 && G.fx.drawShield) G.fx.drawShield(ctx, p);
+  }
+
+  // Restore the same pose through additive explosions. Never redraw particles,
+  // advance animation, or cover hostile projectiles and attack telegraphs.
+  function drawFocus(ctx) {
+    const R = G.run, p = R.player, t = G.time, el = G.EL[R.char.element] || G.EL.pyro;
+    const frac = p.maxHp ? p.hp / p.maxHp : 1;
+    if (vis.body && vis.body.anim === p.anim) {
+      ctx.save(); ctx.globalAlpha = 0.88;
+      drawBody(ctx, vis.body, vis.lean);
+      ctx.restore();
     }
     // facing arrow (spec: always clearly visible) — drawn on the ground ring, in front of the sprite
     {
@@ -227,8 +248,6 @@ G.player = (function () {
       ctx.globalAlpha = 1;
       ctx.restore();
     }
-    // shield bubble
-    if (p.shield > 0) G.fx.drawShield ? G.fx.drawShield(ctx, p) : null;
     // small HP bar under the player (Vampire Survivors style)
     const w = 1.2;
     ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(p.x - w / 2, p.y + 0.22, w, 0.13);
@@ -254,5 +273,5 @@ G.player = (function () {
     ctx.restore();
   }
 
-  return { init, update, refreshStats, pose, hurt, heal, addEnergy, addShield, draw };
+  return { init, update, refreshStats, pose, hurt, heal, addEnergy, addShield, draw, drawFocus };
 })();

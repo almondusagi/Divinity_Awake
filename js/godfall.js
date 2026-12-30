@@ -124,11 +124,7 @@ G.godfall = (function () {
     if (gf.openT >= 0 && R.time - gf.openT >= OPEN_DUR && !R.over) {
       gf.ended = true;
       // anything still lying around that the results care about is gathered up
-      const S = R.stats || {};
-      for (const o of R.pickups) {
-        if (o.type === 'mora') R.mora += Math.round(o.value * (S.moraMul || 1));
-        else if (o.type === 'relic') R.relicsFound = (R.relicsFound || 0) + 1;
-      }
+      G.loot.collectFinalRewards(R);
       G.game.end(true, 'clear');
     }
   }
@@ -153,6 +149,8 @@ G.godfall = (function () {
     o.opening = true; o.openRT = R.realTime;
     const gf = R.gf || (R.gf = { t: 99, said: true, wk: 1, dropped: true, ended: false });
     gf.openT = R.time;
+    // The final boss's chest pays once, on contact, without opening a card chooser.
+    if (gf.e && gf.e.reward) G.progression.openChest(R, gf.e.reward);
     G.fx.pillar(o.x, o.y + 0.1, '#ffe9a8', 16, 4.2, 1.5);
     G.fx.rays(o.x, o.y - 0.9, 8, '#fff4c8', 1.4);
     G.fx.sparkle(o.x, o.y - 0.8, '#ffe9a8', 44, 1.8);

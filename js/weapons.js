@@ -14,7 +14,14 @@ G.weapons = (function () {
   const launchers = {};  // key -> { update(R,dt,lv) }
   const MAX_PROJ = 300, MAX_FIELDS = 140;
 
-  function initRun(R) { R.projectiles = []; R.fields = []; R.wstate = { evoFresh: {} }; }
+  function initRun(R) {
+    R.projectiles = []; R.fields = []; R.wstate = { evoFresh: {} };
+    // A skill press can arrive before the first weapon tick.
+    if (R.charId === 'amber') {
+      const max = kits.amber.charges(R).max;
+      R.wstate.bunnyCharges = R.wstate.bunnyMax = max;
+    }
+  }
   /* first activation after an evolution gets a special, extra-loud moment */
   G.bus.on('evolution', d => { const R = G.run; if (R && d && d.key) { (R.wstate.evoFresh || (R.wstate.evoFresh = {}))[d.key] = true; } });
   /** true exactly once: the first time an evolved weapon fires after being obtained */
@@ -100,18 +107,26 @@ G.weapons = (function () {
     }
   }
 
+  function denied(action, seconds) {
+    G.bus.emit('actionDenied', { action, seconds });
+    G.audio.sfx('denied');
+    return false;
+  }
   function trySkill(R) {
     const p = R.player, kit = kits[R.charId]; if (!kit) return false;
-    if (p.skillCd > 0) { G.audio.sfx('denied'); return false; }
-    if (kit.skill(R) === false) { G.audio.sfx('denied'); return false; }
+    if (p.skillCd > 0) return denied('skill', p.skillCd);
+    if (kit.skill(R) === false) return denied('skill', 0);
     p.skillCd = kit.skillCd ? kit.skillCd(R) : R.char.skillCd;
     G.bus.emit('skill', R.charId);
     return true;
   }
   function tryBurst(R) {
     const p = R.player, kit = kits[R.charId]; if (!kit) return false;
-    if (p.energy < R.char.energyCost || p.burstCd > 0) { G.audio.sfx('denied'); return false; }
-    p.energy = 0; p.burstCd = R.char.burstCd * U.clamp((R.stats && R.stats.burstCdMul) || 1, 0.3, 1); // 天賦の星図「爆発の待ち時間」
+    if (p.energy < R.char.energyCost || p.burstCd > 0) return denied('burst', p.burstCd);
+    // Character map and shared cooldown reduction are independent.
+    const stats = R.stats || {};
+    const cd = U.clamp(stats.burstCdMul || 1, 0.3, 1) * Math.max(0.4, 1 - (stats.cdr || 0));
+    p.energy = 0; p.burstCd = R.char.burstCd * cd;
     G.bus.emit('burst', R.charId);
     kit.burst(R);
     return true;

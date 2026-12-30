@@ -9,19 +9,42 @@ G.loot = (function () {
   const tierOf = v => { for (const t of XP_TIERS) if (v >= t[0]) return t; return XP_TIERS[3]; };
   const MAX_PICKUPS = 420;
 
-  function initRun(R) { R.pickups = []; R.chestsDropped = 0; R.lastChestT = -99; R.xpChain = 0; R.xpChainT = 0; }
+  function initRun(R) {
+    R.pickups = []; R.chestsDropped = 0; R.lastChestT = -99; R.xpChain = 0; R.xpChainT = 0;
+    R.nextMerge = 0; lwT = evoCacheT = -1;
+    // One small, visible objective pays for the first star even on a short run.
+    if (R.stageId === 'mondstadt') R.scout = { goal: 10, reward: 40, done: false };
+  }
 
   function add(R, o) {
     o.t = 0; o.vx = o.vx != null ? o.vx : U.rand(-2, 2); o.vy = o.vy != null ? o.vy : U.rand(-3, -1); o.z = 0; o.vz = o.vz != null ? o.vz : U.rand(3, 5);
     R.pickups.push(o);
-    if (R.pickups.length > MAX_PICKUPS) mergeXp(R);
     return o;
   }
-  /** merge far-away XP into one big gem near the player (keeps perf stable, Vampire-Survivors style) */
+  /** Batch a whole wave once. Combine distant XP into a large gem and
+      stack nearby drops in place, leaving unique rewards and magnets alone. */
   function mergeXp(R) {
-    let total = 0; const keep = [], p = R.player;
-    for (const o of R.pickups) { if (o.type === 'xp' && !o.magnet && U.dist2(o.x, o.y, p.x, p.y) > 100) total += o.value; else keep.push(o); }
-    R.pickups = keep;
+    let total = 0, n = 0; const keep = R.pickups, p = R.player, cells = new Map();
+    for (const o of keep) {
+      if (!o.magnet && !o.star && (o.type === 'xp' || o.type === 'mora' || o.type === 'energy')) {
+        const d2 = U.dist2(o.x, o.y, p.x, p.y);
+        if (o.type === 'xp' && d2 > 100) { total += o.value; continue; }
+        // A late-game volley can leave hundreds of coins well beyond the
+        // player. Keep the close groups small and the two grids separate.
+        const span = d2 > 196 ? 8 : 3;
+        const key = o.type + ':' + span + ':' + Math.floor(o.x / span) + ':' + Math.floor(o.y / span) + (o.type === 'mora' ? ':' + o.value : '');
+        const first = cells.get(key);
+        if (first) {
+          // Currency is rounded per coin when picked up, even after stacking.
+          if (o.type === 'mora') first.count = (first.count || 1) + (o.count || 1);
+          else { first.value += o.value; if (first.value >= 40) first.big = true; }
+          continue;
+        }
+        cells.set(key, o);
+      }
+      keep[n++] = o;
+    }
+    keep.length = n;
     if (total > 0) {
       const a = U.rand(0, U.TAU), d = U.rand(5, 7);
       keep.push({ type: 'xp', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, value: total, t: 0, vx: 0, vy: 0, z: 0, vz: 6, big: true });
@@ -32,7 +55,7 @@ G.loot = (function () {
 
   function onEnemyKilled(R, e) {
     const def = e.def || {}, S = R.stats;
-    const big = e.boss || e.elite;
+    const big = e.boss || e.elite, finalDrop = !!def.final;
     if (big) { // bosses & elites burst into a fountain of particles
       const n = e.boss ? 14 : 6, per = Math.max(1, Math.round((def.xp || 10) / n * (e.boss ? 3 : 1.5)));
       for (let i = 0; i < n; i++) { const a = i / n * U.TAU; add(R, { type: 'xp', x: e.x, y: e.y, value: per, vx: Math.cos(a) * 5, vy: Math.sin(a) * 5, vz: U.rand(5, 8) }); }
@@ -43,7 +66,7 @@ G.loot = (function () {
     R.mora += (def.xp || 1) * 0.15 * ((S && S.moraMul) || 1) / (1 + (R.kills || 0) / 2500);
     if (U.chance(big ? 1 : (R.levels && R.levels.bless_mora ? 0.16 : 0.08))) {
       const n = e.boss ? 8 : e.elite ? 3 : 1;
-      for (let i = 0; i < n; i++) add(R, { type: 'mora', x: e.x + U.rand(-0.4, 0.4), y: e.y, value: e.boss ? 20 : e.elite ? 8 : U.randi(1, 3), vz: U.rand(4, 7) });
+      for (let i = 0; i < n; i++) add(R, { type: 'mora', x: e.x + U.rand(-0.4, 0.4), y: e.y, value: e.boss ? 20 : e.elite ? 8 : U.randi(1, 3), vz: U.rand(4, 7), finalDrop, magnet: finalDrop });
     }
     // food: rare normally; when HP is low a chicken shows up much more often (pity timer guarantees one)
     const hpF = R.player.hp / R.player.maxHp, sinceFood = R.time - (R.lastFoodT || -99);
@@ -68,7 +91,20 @@ G.loot = (function () {
       && U.chance(0.0035 * ((S && S.chestMul) || 1))) {
       R.chestsDropped++; R.lastChestT = R.time; add(R, { type: 'chest', x: e.x, y: e.y, tier: U.chance(0.1) ? 'exquisite' : 'common', random: true, vz: 7 });
     }
-    if (e.relic) add(R, { type: 'relic', x: e.x - 0.8, y: e.y, vz: 9 });
+    if (e.relic) add(R, { type: 'relic', x: e.x - 0.8, y: e.y, vz: 9, finalDrop, magnet: finalDrop });
+    if (R.scout && !R.scout.done && R.kills >= R.scout.goal) {
+      R.scout.done = true; R.mora += R.scout.reward;
+      attract(R);
+      G.bus.emit('notice', { text: '偵察完了！　+' + R.scout.reward + ' モラ・粒子回収', color: '#ffe299' });
+    }
+  }
+
+  function attract(R) {
+    for (const q of R.pickups) if (!q.magnet && (q.type === 'xp' || q.type === 'mora' || q.type === 'energy')) {
+      q.magnet = true; q.sp = -4;
+    }
+    const p = R.player;
+    G.audio.sfx('magnet'); G.fx.ring && G.fx.ring(p.x, p.y, 8, '#5cf2c8'); G.fx.swirl && G.fx.swirl(p.x, p.y, 4, '#5cf2c8');
   }
 
   /** rules v6 pity: no chest for a while and a new launcher could be picked (0 owned: 25 s gap from 0:55, 1 owned: 70 s) */
@@ -99,7 +135,10 @@ G.loot = (function () {
         break;
       }
       case 'energy': G.player.addEnergy(R, o.value); G.audio.sfx('energy'); break;
-      case 'mora': { const v = Math.round(o.value * S.moraMul); R.mora += v; G.fx.number(p.x, p.y - 2.2, v, { color: '#ffd24a', size: 0.7, prefix: '◎' }); G.audio.sfx('mora'); break; }
+      case 'mora':
+        o.gained = Math.round(o.value * S.moraMul) * (o.count || 1);
+        R.mora += o.gained;
+        G.audio.sfx('mora'); break;
       case 'food':
         if (o.food === 'chicken') { G.player.heal(R, p.maxHp * 0.5); G.bus.emit('notice', { text: 'スイートフラワー鶏肉！ HP回復', color: '#7dff8a' }); }
         else { R.buffs = R.buffs || {}; R.buffs.feastUntil = R.time + 20; G.player.refreshStats(R); G.bus.emit('notice', { text: '仙跳牆！ 20秒間 攻撃力×2', color: '#ffb347' }); }
@@ -111,19 +150,31 @@ G.loot = (function () {
         break;
       }
       case 'chest': G.progression.openChest(R, o.tier); break;
-      case 'relic': R.relicsFound = (R.relicsFound || 0) + 1; G.bus.emit('notice', { text: 'モンドの遺物を手に入れた！', color: '#9fe8c8' }); G.audio.sfx('relic'); break;
+      case 'relic': R.relicsFound = (R.relicsFound || 0) + 1; G.bus.emit('notice', { text: '聖遺物を手に入れた！', color: '#9fe8c8' }); G.audio.sfx('relic'); break;
       case 'magnet':
-        for (const q of R.pickups) if (q.type === 'xp' || q.type === 'mora' || q.type === 'energy') { if (!q.magnet) { q.magnet = true; q.sp = -4; } }
-        G.audio.sfx('magnet'); G.fx.ring && G.fx.ring(p.x, p.y, 8, '#5cf2c8'); G.fx.swirl && G.fx.swirl(p.x, p.y, 4, '#5cf2c8');
+        attract(R);
         G.bus.emit('notice', { text: '風よ、集え！', color: '#5cf2c8' });
         break;
     }
     G.bus.emit('pickup', o);
   }
 
+  function collectFinalRewards(R) {
+    for (let i = R.pickups.length - 1; i >= 0; i--) {
+      const o = R.pickups[i];
+      if (o.type !== 'mora' && o.type !== 'relic') continue;
+      // Match collect()'s per-coin rounding, including merged stacks.
+      if (o.type === 'mora') R.mora += Math.round(o.value * R.stats.moraMul) * (o.count || 1);
+      else R.relicsFound = (R.relicsFound || 0) + 1;
+      R.pickups.splice(i, 1);
+    }
+  }
   function update(R, dt) {
     const p = R.player, S = R.stats;
     const range = S.pickup;
+    if (R.pickups.length > MAX_PICKUPS && R.time >= R.nextMerge) {
+      mergeXp(R); R.nextMerge = R.time + 0.5;
+    }
     for (let i = R.pickups.length - 1; i >= 0; i--) {
       const o = R.pickups[i]; o.t += dt;
       if (o.type === 'godchest') { G.godfall.updateChest(R, o, dt); continue; } // never magnet-pulled; opens on touch
@@ -134,15 +185,22 @@ G.loot = (function () {
         if (!o.magnet) { o.x += o.vx * dt * 0.4; o.y += o.vy * dt * 0.2; }
       }
       if (o.life && o.t > o.life) { R.pickups.splice(i, 1); continue; }
-      const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy) || 0.001;
+      const dx = p.x - o.x, dy = p.y - o.y, d2 = dx * dx + dy * dy;
       const autoRange = o.type === 'chest' || o.type === 'relic' || o.type === 'food' || o.type === 'magnet' ? 1.3 : o.type === 'crystal' ? range * 0.8 : range;
+      if (!o.magnet && d2 >= autoRange * autoRange && d2 >= 0.36) continue;
+      const d = Math.sqrt(d2) || 0.001;
       if (!o.magnet && d < autoRange && o.t > 0.25) { o.magnet = true; o.sp = -3.5; } // tiny hop away, then rush in
       if (o.magnet) {
         o.sp = Math.min(38, (o.sp || 0) + (55 + (o.sp > 0 ? o.sp * 2.2 : 0)) * dt);
         const step = Math.min(d, o.sp * dt);
         o.x += dx / d * step; o.y += dy / d * step;
       }
-      if (d < 0.6) { R.pickups.splice(i, 1); collect(R, o); }
+      if (d < 0.6) {
+        R.pickups.splice(i, 1);
+        collect(R, o);
+        // A second chest must wait for its own choice and pause cycle.
+        if (o.type === 'chest' && G.game.isPaused()) return;
+      }
     }
   }
 
@@ -237,5 +295,5 @@ G.loot = (function () {
     ctx.restore();
   }
 
-  return { initRun, add, dropXp, dropCrystal, onEnemyKilled, collect, update, draw, mergeXp };
+  return { initRun, add, dropXp, dropCrystal, onEnemyKilled, collect, collectFinalRewards, update, draw, mergeXp };
 })();

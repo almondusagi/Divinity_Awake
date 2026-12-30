@@ -49,7 +49,6 @@ G.enemies = (function () {
     G.enemyAI && G.enemyAI.init && G.enemyAI.init(R, e);
     if (def.boss) {
       R.boss = e; G.bus.emit('bossSpawn', e);
-      G.fx.bossIntro && G.fx.bossIntro(e);
       FX.sfx('bossRoar', x, y, true);
       FX.ring(x, y, 6, 0.9, 0.4); FX.burst(x, y - 1, 4, 3);
     }
@@ -290,10 +289,12 @@ G.enemies = (function () {
   /* per-kind sprite cache (resolved once: no string keys / object literals per frame) */
   function kindSprites(def) {
     let k = def._spr;
-    if (k && k.img) return k;
-    const meta = G.assets.actors[def.atlas]; if (!meta) return null;
-    const img = def.filter ? G.assets.tinted('actor_' + def.atlas, def.filter) : G.assets.img['actor_' + def.atlas];
-    k = def._spr = { img, white: G.assets.white[def.atlas], cell: meta.cell, cols: meta.cols };
+    if (k && k.img && k.atlas === def.atlas) return k;
+    const atlas = def.fallbackAtlas && !G.assets.img['actor_' + def.atlas] ? def.fallbackAtlas : def.atlas;
+    if (k && k.img && k.atlas === atlas) return k;
+    const meta = G.assets.actors[atlas]; if (!meta) return null;
+    const img = def.filter ? G.assets.tinted('actor_' + atlas, def.filter) : G.assets.img['actor_' + atlas];
+    k = def._spr = { atlas, img, white: G.assets.silhouette(atlas), cell: meta.cell, cols: meta.cols };
     return k;
   }
   const ST_BASE = { idle: 0, walk: 2, attack: 4, skill: 4, burst: 4, hurt: 0 };
@@ -350,20 +351,20 @@ G.enemies = (function () {
     }
     if (atk) { // every attacking enemy wears the black-purple aura: smoky ground aura + dark outline + violet pulse
       FX.auraLite(ctx, e.x, e.y - 0.05, e.r * 1.8 + 0.2, t * 1.3 + e.id, 0.6);
-      const ol = FX.outlineSheet(def.atlas, '#14001f');
+      const ol = FX.outlineSheet(K.atlas, '#14001f');
       if (ol) { const oc = ol.cell, px = w * ol.r * 1.6, py = h * ol.r * 1.6; ctx.globalAlpha = a0 * (e.elite || e.boss ? 0.85 : 0.6); ctx.drawImage(ol.c, col * oc, row * oc, oc, oc, dx - px, dy - py, w + px * 2, h + py * 2); ctx.globalAlpha = a0; }
       if (q >= 2 && ((frame + e.id) % 11) === 0) FX.wisp(e.x + U.rand(-e.r, e.r), e.y - H * U.rand(0.2, 0.7));
     }
     if (e.elite && !spawning) {
-      const ol = FX.outlineSheet(def.atlas, e.enraged ? '#ff2d6f' : e.treasure ? '#ffd24a' : e.champion ? '#ffd24a' : '#c890ff');
+      const ol = FX.outlineSheet(K.atlas, e.enraged ? '#ff2d6f' : e.treasure ? '#ffd24a' : e.champion ? '#ffd24a' : '#c890ff');
       if (ol) { const oc = ol.cell, px = w * ol.r, py = h * ol.r; ctx.globalAlpha = a0 * 0.9; ctx.drawImage(ol.c, col * oc, row * oc, oc, oc, dx - px, dy - py, w + px * 2, h + py * 2); ctx.globalAlpha = a0; }
     }
     ctx.drawImage(K.img, col * cell, row * cell, cell, srcH, dx, dy, w, dh);
     if (e.flash > 0 && K.white) { ctx.globalAlpha = a0 * Math.min(1, e.flash); ctx.drawImage(K.white, col * cell, row * cell, cell, srcH, dx, dy, w, dh); }
     ctx.globalAlpha = a0;
     if (spawning) return;
-    if (atk && q >= 2 && !e.enraged) { ctx.globalCompositeOperation = 'lighter'; drawSil(ctx, def.atlas, '#7a22ff', x, y, H, row, col, sx, sy, 0.12 + 0.08 * Math.sin(t * 14 + e.id)); ctx.globalCompositeOperation = 'source-over'; }
-    if (e.enraged && q >= 2) { ctx.globalCompositeOperation = 'lighter'; drawSil(ctx, def.atlas, '#ff2a6a', x, y, H, row, col, sx, sy, 0.16 + 0.1 * Math.sin(t * 10)); ctx.globalCompositeOperation = 'source-over'; }
+    if (atk && q >= 2 && !e.enraged) { ctx.globalCompositeOperation = 'lighter'; drawSil(ctx, K.atlas, '#7a22ff', x, y, H, row, col, sx, sy, 0.12 + 0.08 * Math.sin(t * 14 + e.id)); ctx.globalCompositeOperation = 'source-over'; }
+    if (e.enraged && q >= 2) { ctx.globalCompositeOperation = 'lighter'; drawSil(ctx, K.atlas, '#ff2a6a', x, y, H, row, col, sx, sy, 0.16 + 0.1 * Math.sin(t * 10)); ctx.globalCompositeOperation = 'source-over'; }
     // boss/AI extras (weak-spot core, lifted boulder, casting orb, wind aura…)
     if ((e.held || e.charge || e.boss) && !e.dying && G.enemyAI && G.enemyAI.drawExtra) G.enemyAI.drawExtra(ctx, e, x, y, H, t);
     if (e.bubble > 0) {
@@ -469,7 +470,7 @@ G.enemies = (function () {
     const qlv = () => G.save.data.settings.reducedFx ? 0 : (G.quality ? G.quality.level : 3);
     function silhouette(atlas, color) {
       const key = atlas + '|' + color; if (sil[key]) return sil[key];
-      const w = G.assets.white[atlas]; if (!w) return null;
+      const w = G.assets.silhouette(atlas); if (!w) return null;
       const c = G.assets.makeCanvas(w.width, w.height), x = c.getContext('2d');
       x.drawImage(w, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
       sil[key] = c; return c;
@@ -894,7 +895,12 @@ G.enemies = (function () {
           }
           h.y = gy;
         }
-        // effects (air)
+        ctx.globalAlpha = 1;
+      },
+      // Smoke, fragments and death bursts must not obscure live projectiles.
+      drawDebris(ctx) {
+        if (!list.length) return;
+        if (!discC) build();
         const sheet = auraSheet(), lowq = qlv() <= 1;
         for (const o of list) {
           const k = o.t / o.life;

@@ -74,7 +74,6 @@ G.spawner = (function () {
     }
     // one golden champion rides along with every big surge (drops a chest)
     if (n >= 20 && ev.golden !== false) { const a = U.rand(0, U.TAU); put(ev.kinds[0], p.x + Math.cos(a) * (ev.radius + 2), p.y + Math.sin(a) * (ev.radius + 2), { fast: true, surge: sg, champion: true, reward: 'common' }); }
-    G.bus.emit('notice', { text: ev.notice, color: ev.color || '#ff7a9a' });
     G.bus.emit('stageEvent', { kind: 'surge', text: ev.notice, color: ev.color || '#ff7a9a', time: ev.time });
     G.audio.sfx('bossWarning');
   }
@@ -101,7 +100,7 @@ G.spawner = (function () {
   function treasure(R, ev) {
     const pt = ringPoint(R, 9);
     const e = G.enemies.spawn(R, ev.kind || 'mote', pt.x, pt.y, { champion: true, treasure: true, treasureT: ev.escape || 22, reward: ev.reward || 'exquisite', hpMul: ev.hpMul || 0.6 });
-    if (e) { e.dmg *= 0.3; }
+    if (e) { e.dmg *= 0.3; R.spawn.treasure = e; }
     G.bus.emit('notice', { text: ev.notice || '宝箱ヒルチャールだ！ にがすな！', color: '#ffd24a' });
     G.audio.sfx('star');
   }
@@ -121,6 +120,13 @@ G.spawner = (function () {
   function update(R, dt) {
     if (R.bossDefeated) return; // v6: the god has fallen — nothing else comes
     const st = G.data.stages[R.stageId], t = R.time, S = R.spawn;
+    // Bring the first encounter into view on wide phones too. Count these
+    // two scouts against the normal cap instead of adding another wave.
+    if (!S.opening && t < 1 && R.stageId === 'mondstadt') {
+      S.opening = true;
+      G.enemies.spawn(R, 'swarm', R.player.x + 5.6, R.player.y + 2.2);
+      G.enemies.spawn(R, 'swarm', R.player.x - 5.8, R.player.y - 2.4);
+    }
     // scripted events
     while (S.evIdx < st.events.length && t >= st.events[S.evIdx].time) {
       const ev = st.events[S.evIdx++];
@@ -140,7 +146,7 @@ G.spawner = (function () {
       G.bus.emit('stageEvent', ev);
     }
     // pre-warnings 5 seconds ahead of bosses
-    for (const ev of st.events) if (ev.boss && !S.warned[ev.time] && t >= ev.time - 5 && t < ev.time) { S.warned[ev.time] = true; G.bus.emit('bossWarning', ev); G.audio.sfx('bossWarning'); }
+    for (const ev of st.events) if (ev.boss && !S.warned[ev.time] && t >= ev.time - 5 && t < ev.time) { S.warned[ev.time] = true; G.bus.emit('bossWarning', ev); }
     // continuous horde
     let [rate, cap] = interp(st.waves, Math.min(t, st.duration));
     const pk = S.powerK || 0; rate *= 1 + 2.4 * pk; cap *= 1 + 1.3 * pk;

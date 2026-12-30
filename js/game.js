@@ -3,9 +3,10 @@
 'use strict';
 G.game = (function () {
   function newRun(charId, stageId) {
+    if (!Object.prototype.hasOwnProperty.call(G.data.characters, charId) || !G.data.characters[charId].implemented) charId = 'amber';
     const ch = G.data.characters[charId];
     const R = {
-      charId, stageId: (stageId && G.data.stages[stageId]) ? stageId : 'mondstadt', char: ch,
+      charId, stageId: Object.prototype.hasOwnProperty.call(G.data.stages, stageId) ? stageId : 'mondstadt', char: ch,
       time: 0,              // run clock (seconds) — stops while paused
       realTime: 0,
       pauses: new Set(),    // reasons: 'menu','levelup','chest','blur','cutin','result'
@@ -37,6 +38,7 @@ G.game = (function () {
       G.combat.initRun(R);
       G.fx.clear();
       G.view.cam.x = R.player.x; G.view.cam.y = R.player.y;
+      G.view.cam.punch = 0; G.view.cam.zoom = 1;
       G.input.clear();
       G.bus.emit('runStart', R);
       return R;
@@ -56,11 +58,20 @@ G.game = (function () {
       if (sdt > 0) {
         R.time += sdt;
         G.player.update(R, sdt);
-        // rebuild spatial grid of enemies
+        // Reuse the array and preserve order for targeting and stable draw ties.
         R.grid.clear();
-        for (let i = 0; i < R.enemies.length; i++) if (!R.enemies[i].dead && !R.enemies[i].dying) R.grid.insert(R.enemies[i]);
+        const enemies = R.enemies;
+        let live = 0;
+        for (let i = 0; i < enemies.length; i++) {
+          const e = enemies[i]; if (e.dead) continue;
+          enemies[live++] = e;
+          if (!e.dying) R.grid.insert(e);
+        }
+        enemies.length = live;
         G.spawner.update(R, sdt);
         G.enemies.update(R, sdt);
+        // A lethal hit must not open a level-up or chest on the way to results.
+        if (R.player.hp <= 0 && !R.bossDefeated && !(G.debug && G.debug.godMode)) { api.end(false); return; }
         G.weapons.update(R, sdt);
         G.combat.update(R, sdt);
         G.loot.update(R, sdt);
@@ -69,8 +80,6 @@ G.game = (function () {
         for (let i = R.props.length - 1; i >= 0; i--) { const p = R.props[i]; if (p.update && p.update(R, sdt, p) === false) R.props.splice(i, 1); }
         // combo decay
         if (R.combo > 0) { R.comboTimer -= sdt; if (R.comboTimer <= 0) R.combo = 0; }
-        // compact dead enemies occasionally
-        if ((R.enemies.length & 31) === 0 || R.enemies.length > G.cfg.maxEnemies) R.enemies = R.enemies.filter(e => !e.dead);
       }
       if (G.debug && G.debug.godMode) R.player.hp = Math.max(R.player.hp, 1);
       // v6: no auto-victory — the stage clears when the god's chest is opened (js/godfall.js). Once the god has fallen the player can't die.
@@ -78,7 +87,7 @@ G.game = (function () {
       if (R.player.hp <= 0 && !R.over) api.end(false);
     },
 
-    /** end the run; victory=true when the final boss is defeated */
+    /** end the run; victory=true when the final chest is opened */
     end(victory, reason) {
       const R = G.run; if (!R || R.over) return;
       R.over = true; R.victory = !!victory; R.endReason = reason || (victory ? 'clear' : 'defeat');

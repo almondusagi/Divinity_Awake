@@ -19,7 +19,10 @@ G.render = (function () {
     const lv = qLevel();
     V.dpr = Math.min(window.devicePixelRatio || 1, lv >= 3 ? (touch ? 1.5 : 2) : 1);
     V.w = window.innerWidth; V.h = window.innerHeight;
-    c.width = Math.round(V.w * V.dpr); c.height = Math.round(V.h * V.dpr);
+    const w = Math.round(V.w * V.dpr), h = Math.round(V.h * V.dpr);
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    V.resizeId = (V.resizeId || 0) + 1;
     c.style.width = V.w + 'px'; c.style.height = V.h + 'px';
     // keep roughly the same world area on every device; phones in landscape get a slightly closer camera
     const units = G.cfg.viewUnits * (V.h < 500 ? 0.92 : 1);
@@ -66,7 +69,7 @@ G.render = (function () {
     const dx = a.x - sx / 2, dy = a.y - sy + size * 0.07;
     const prevA = ctx.globalAlpha; if (a.alpha != null) ctx.globalAlpha = prevA * a.alpha;
     ctx.drawImage(img, col * cell, row * cell, cell, cell, dx, dy, sx, sy);
-    if (a.flash > 0 && G.assets.white[a.atlas]) {
+    if (a.flash > 0 && G.assets.silhouette(a.atlas)) {
       ctx.globalAlpha = prevA * Math.min(1, a.flash);
       ctx.drawImage(G.assets.white[a.atlas], col * cell, row * cell, cell, cell, dx, dy, sx, sy);
     }
@@ -530,6 +533,7 @@ G.render = (function () {
     // ground layer: decals, telegraphs, fields
     G.fx.drawGround && G.fx.drawGround(ctx);
     G.weapons.drawGround && G.weapons.drawGround(ctx);
+    for (const p of R.props) if (p.ground && p.draw && onScreen(p.x, p.y, 4)) p.draw(ctx, p);
     G.enemies.drawGround && G.enemies.drawGround(ctx);
     G.loot.draw && G.loot.draw(ctx);
     // y-sorted actors
@@ -537,7 +541,7 @@ G.render = (function () {
     const es = R.enemies;
     for (let i = 0; i < es.length; i++) { const e = es[i]; if (!e.dead && onScreen(e.x, e.y, 3)) sortBuf.push(e); }
     sortBuf.push(R.player);
-    for (const p of R.props) if (onScreen(p.x, p.y, 4)) sortBuf.push(p);
+    for (const p of R.props) if (!p.ground && onScreen(p.x, p.y, 4)) sortBuf.push(p);
     sortBuf.sort((a, b) => a.y - b.y);
     for (const o of sortBuf) {
       if (o === R.player) G.player.draw(ctx);
@@ -554,8 +558,10 @@ G.render = (function () {
     G.weapons.drawAir && G.weapons.drawAir(ctx);
     if (PT) { const n = performance.now(); PT.wair = (PT.wair || 0) + n - pt0; pt0 = n; }
     G.fx.draw(ctx);
+    G.enemyFx.drawDebris(ctx);
     if (PT) { const n = performance.now(); PT.fx = (PT.fx || 0) + n - pt0; pt0 = n; }
     G.fx.drawNumbers(ctx);
+    G.player.drawFocus(ctx);
     if (PT) { const n = performance.now(); PT.nums = (PT.nums || 0) + n - pt0; pt0 = n; }
     G.enemies.drawAir && G.enemies.drawAir(ctx);
     if (PT) { const n = performance.now(); PT.eair = (PT.eair || 0) + n - pt0; pt0 = n; }

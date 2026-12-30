@@ -62,6 +62,11 @@ G.u = (function () {
     },
     fmtTime(s) { s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); },
     fmtNum(n) { return Math.round(n).toLocaleString('ja-JP'); },
+    // Never show zero until the action can actually fire.
+    fmtCooldown(sec) {
+      if (!(sec > 0)) return '';
+      return sec >= 10 ? String(Math.ceil(sec)) : (Math.max(1, Math.ceil(sec * 10 - 1e-8)) / 10).toFixed(1);
+    },
   };
 })();
 
@@ -110,26 +115,75 @@ G.save = (function () {
       tutorialSeen: false,
     };
   }
-  let data = defaults();
+  let data = defaults(), status = '';
+  const record = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  function setStatus(next) {
+    if (status !== next) { status = next; G.bus.emit('saveStatus', next); }
+  }
   function deepMerge(base, src) {
-    for (const k in src) {
-      if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && base[k] && typeof base[k] === 'object') deepMerge(base[k], src[k]);
+    for (const k of Object.keys(src)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      if (record(base[k])) {
+        if (!record(src[k])) throw new TypeError('Invalid save section');
+        deepMerge(base[k], src[k]);
+      } else if (Array.isArray(base[k]) && !Array.isArray(src[k])) throw new TypeError('Invalid save list');
       else base[k] = src[k];
     }
     return base;
   }
+  function persist(next) {
+    try { localStorage.setItem(KEY, JSON.stringify(next)); }
+    catch (_) { return false; }
+    return true;
+  }
+  function validateProgress(next) {
+    // Only check fields the game consumes. Preserve unknown fields belonging
+    // to compatible saves and accept older records with missing sections.
+    const count = n => Number.isFinite(n) && n >= 0;
+    const badLevels = levels => !record(levels) || Object.keys(levels).some(k =>
+      Object.prototype.hasOwnProperty.call(G.data?.meta || {}, k) && !count(levels[k]));
+    const invalidLevel = badLevels(next.meta) || (next.metaC !== undefined &&
+      (!record(next.metaC) || Object.values(next.metaC).some(badLevels)));
+    if (!count(next.mora) || !count(next.relics.unopened) || invalidLevel ||
+        ['runs', 'clears', 'kills', 'bestTime', 'bestKills', 'totalMora'].some(k => !count(next.stats[k])) ||
+        (G.relics && !next.relics.owned.every(G.relics.validPiece))) {
+      throw new TypeError('Invalid progress');
+    }
+  }
   return {
     get data() { return data; },
+    get status() { return status; },
     load() {
-      try { const raw = localStorage.getItem(KEY); if (raw) data = deepMerge(defaults(), JSON.parse(raw)); }
-      catch (e) { console.warn('save load failed', e); data = defaults(); }
-      // owner 2026-09-28: default volumes are now 15 — move saves still on the old defaults (80 / 60)
-      try { const st = data.settings; if (st && !data.vol15) { if (st.sfxVolume === 0.8) st.sfxVolume = 0.15; if (st.bgmVolume === 0.6) st.bgmVolume = 0.15; data.vol15 = true; } }
-      catch (e) { }
+      // The migration listener writes at boot. Do not replace an unreadable
+      // save with defaults just because the player opened the game.
+      try {
+        const raw = localStorage.getItem(KEY);
+        const src = raw == null ? {} : JSON.parse(raw), next = defaults();
+        if (!record(src) || src.version > next.version) throw new TypeError('Unsupported save');
+        deepMerge(next, src);
+        validateProgress(next);
+        const st = next.settings;
+        if (!next.vol15) {
+          if (st.sfxVolume === 0.8) st.sfxVolume = 0.15;
+          if (st.bgmVolume === 0.6) st.bgmVolume = 0.15;
+          next.vol15 = true;
+        }
+        data = next;
+        setStatus('');
+      } catch (_) { data = defaults(); setStatus('unreadable'); }
       return data;
     },
-    write() { try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch (e) { return false; } },
-    reset() { data = defaults(); this.write(); G.bus.emit('saveReset'); return data; },
+    write() {
+      if (status === 'unreadable') return false;
+      const ok = persist(data);
+      setStatus(ok ? '' : 'unsaved');
+      return ok;
+    },
+    reset() {
+      const next = defaults();
+      if (!persist(next)) return false;
+      data = next; setStatus(''); G.bus.emit('saveReset'); return data;
+    },
     defaults,
   };
 })();
@@ -152,7 +206,8 @@ G.assets = (function () {
     rock_drake: { cols: 6, cell: 160 }, storm_sentinel: { cols: 6, cell: 160 }, mushroom_beast: { cols: 6, cell: 160 },
   };
   const list = [];
-  for (const a in actors) list.push(['actor_' + a, 'assets/actor_' + a + '.webp']);
+  const regional = new Set(['liyue_spearman', 'inazuma_ronin', 'sumeru_mercenary', 'rock_drake', 'storm_sentinel', 'mushroom_beast']);
+  for (const a in actors) if (!regional.has(a)) list.push(['actor_' + a, 'assets/actor_' + a + '.webp']);
   ['amber', 'amber_arrow', 'archer', 'bomb', 'bottle', 'brute', 'bunny', 'chest', 'chicken', 'chongyun', 'crystal', 'feast',
     'hilichurl', 'lightning', 'mora', 'ningguang', 'rain', 'relic', 'rock', 'ruin', 'shaman', 'slime', 'snow', 'venti', 'wind',
     'xingqiu', 'feather', 'vfx_auras', 'vfx_status', 'enemy_aura', 'vfx_embers', 'vfx_water', 'vfx_wind', 'seedpod']
@@ -169,30 +224,69 @@ G.assets = (function () {
   list.push(['relic_box', 'assets/relic_box.webp']);
   // v5 stages (owner: STAGE): boss icons, stage floors, stage landscapes (UI stage select / intro)
   ['zhongli', 'raiden', 'nahida'].forEach(n => list.push(['icon_' + n, 'assets/icon_' + n + '.webp']));
-  ['fx_meteor', 'fx_rock_pillar', 'fx_lightning_slash', 'fx_dendro_burst', 'fx_dream_pattern'].forEach(n => list.push([n, 'assets/' + n + '.webp']));
   ['liyue', 'inazuma', 'sumeru'].forEach(n => list.push(['floor_' + n, 'assets/floor_' + n + '.webp'], ['bg_' + n, 'assets/bg_' + n + '.webp'], ['bg_' + n + '_small', 'assets/bg_' + n + '_small.webp']));
 
   function makeCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
+  function prepareWhite(a, src) {
+    const c = makeCanvas(src.width, src.height), x = c.getContext('2d');
+    x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    white[a] = c;
+  }
+  function silhouette(a) {
+    const src = img['actor_' + a];
+    if (src && !white[a]) prepareWhite(a, src);
+    return white[a];
+  }
+
+  // Optional regions never hold up the title or the first stage. Missing
+  // sheets fall back to the original patrol and the procedural boss art.
+  const pending = new Set();
+  function loadExtra(key) {
+    if (img[key] || pending.has(key)) return;
+    pending.add(key);
+    const im = new Image(); im.decoding = 'async';
+    im.onload = () => {
+      pending.delete(key);
+      img[key] = im;
+    };
+    im.onerror = () => pending.delete(key);
+    im.src = 'assets/' + key + '.webp';
+  }
+  function loadStage(id) {
+    loadExtra('fx_dendro_burst');
+    const st = G.data.stages[id]; if (!st || !st.sheets) return;
+    for (const a of st.sheets) loadExtra('actor_' + a);
+    for (const fx of st.effects) loadExtra('fx_' + fx);
+  }
+  G.bus.on('runStart', R => loadStage(R.stageId));
+
   return {
-    img, white, actors, makeCanvas,
-    load(onProgress) {
-      let done = 0;
-      return Promise.all(list.map(([name, src]) => new Promise(res => {
+    img, white, actors, makeCanvas, loadStage, silhouette,
+    async load(onProgress) {
+      // Keep successful images for retry. A failure never advances the meter.
+      const missing = list.filter(([key]) => !img[key]), failed = [];
+      let done = list.length - missing.length;
+      const progress = () => onProgress?.(done, list.length);
+      progress();
+      await Promise.all(missing.map(([name, src]) => new Promise(resolve => {
         const im = new Image();
-        im.onload = () => { img[name] = im; done++; onProgress && onProgress(done / list.length); res(); };
-        im.onerror = () => { console.warn('asset failed', src); done++; onProgress && onProgress(done / list.length); res(); };
+        const finish = ok => {
+          clearTimeout(timeout); im.onload = im.onerror = null;
+          if (ok) { img[name] = im; done++; progress(); }
+          else failed.push(name);
+          resolve();
+        };
+        const timeout = setTimeout(() => finish(false), 15000);
+        im.onload = () => finish(true);
+        im.onerror = () => finish(false);
         im.src = src;
-      }))).then(() => this.prepare());
+      })));
+      return failed;
     },
     prepare() {
-      // white silhouettes (hit flash). Drawing onto a canvas is allowed even from file:// (no pixel reads).
-      for (const a in actors) {
-        const src = img['actor_' + a]; if (!src) continue;
-        const c = makeCanvas(src.width, src.height), x = c.getContext('2d');
-        x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-        white[a] = c;
-      }
+      // Warm the opening encounter. Other hit flashes are cached at first use.
+      for (const a of ['amber', 'slime', 'hilichurl']) silhouette(a);
     },
     /** tinted copy of an image using ctx.filter (e.g. 'hue-rotate(200deg)'); falls back to original when unsupported */
     tinted(name, filter) {
@@ -219,13 +313,21 @@ G.assets = (function () {
 
 /* ---------------- spatial hash for enemies ---------------- */
 G.Grid = function (cell) {
-  this.cell = cell || 2.5; this.map = new Map();
+  this.cell = cell || 2.5; this.map = new Map(); this.buckets = []; this.used = 0;
 };
-G.Grid.prototype.clear = function () { this.map.clear(); };
+G.Grid.prototype.clear = function () {
+  for (let i = 0; i < this.used; i++) this.buckets[i].length = 0;
+  this.used = 0; this.map.clear();
+};
 G.Grid.prototype.key = function (cx, cy) { return (cx + 4096) * 8192 + (cy + 4096); };
 G.Grid.prototype.insert = function (o) {
   const k = this.key(Math.floor(o.x / this.cell), Math.floor(o.y / this.cell));
-  let b = this.map.get(k); if (!b) { b = []; this.map.set(k, b); } b.push(o);
+  let b = this.map.get(k);
+  if (!b) {
+    b = this.buckets[this.used] || (this.buckets[this.used] = []);
+    this.used++; this.map.set(k, b);
+  }
+  b.push(o);
 };
 /** calls fn(o) for every object whose centre is within r (+ its own radius) of (x,y). return true from fn to stop. */
 G.Grid.prototype.query = function (x, y, r, fn) {

@@ -23,9 +23,10 @@ G.hud = (function () {
   let k = 1, lw = -1, lh = -1, lt = null, F = {}, C = {}, L = {};
   const st = {};
   function resetState() {
-    Object.assign(st, { kills: 0, mora: 0, killsPop: 0, moraPop: 0, lastKills: 0, lastMora: 0, sec: -1, secTxt: '00:00', minPulse: 0,
+    Object.assign(st, { hint: null, denied: null, task: '', xpTxt: '', xpLeft: -1, kills: 0, mora: 0, killsPop: 0, moraPop: 0, lastKills: 0, lastMora: 0, sec: -1, secTxt: '00:00', minPulse: 0,
       xp: 0, lvl: 1, lvPop: 0, lvTxt: 'Lv.1', hpT: 1, hpS: 1, hpTxt: '', hpA: -1, hpB: -1, hpC: -1, bossTT: '', bossTW: 0, bossFor: null, combo: 0, comboShow: 0, comboA: 0, comboPop: 0, comboTxt: '0',
-      nextHype: 0, hype: null, bossE: null, bossHp: 1, bossTrail: 1, bossHold: 0, bossA: 0, alpha: 0, sMax: 1, bMax: 1, energyShow: 0,
+      coins: 0, coinStart: -1, coinUntil: -1, coinTxt: '',
+      nextHype: 0, hype: null, warning: null, bossE: null, bossHp: 1, bossTrail: 1, bossHold: 0, bossA: 0, alpha: 0, sMax: 1, bMax: 1, energyShow: 0,
       tb: { s: -1, b: -1, r: null, e: -1, sr: null }, owned: [], killTxt: '0', moraTxt: '0', killN: 0, moraN: 0, skT: 0, fpsTxt: '', fpsT: 0, t: 0, readyT: 0 });
   }
   resetState();
@@ -38,33 +39,37 @@ G.hud = (function () {
   function px(n) { return Math.max(9, Math.round(n)) + 'px '; }
   function layout(ctx) {
     readSafe();
+    st.task = ''; rowT.length = 0;
     lw = V.w; lh = V.h; lt = G.input.touchMode;
     k = U.clamp(Math.min(V.w / 1280, V.h / 720), 0.62, 1.25);
     const phone = V.h < 520;
     F.timer = '900 ' + px(34 * k) + FONT;
     F.big = '900 ' + px(20 * k) + FONT;
     F.mid = '800 ' + px(14 * k) + FONT;
-    F.small = '800 ' + px(11 * k) + FONT;
-    F.tiny = '900 ' + px(9.5 * k) + FONT;
+    F.small = '800 ' + px(Math.max(11, 13 * k)) + FONT;
+    F.tiny = '900 ' + px(Math.max(10, 11 * k)) + FONT;
+    F.goal = '800 ' + px(Math.max(12, 14 * k)) + FONT;
     F.combo = '900 ' + px(46 * k) + FONT;
     F.comboL = '900 ' + px(13 * k) + FONT;
     F.hype = 'italic 900 ' + px((phone ? 30 : 36) * k) + FONT;
     F.boss = '800 ' + px(17 * k) + SERIF;
     F.bossT = '900 ' + px(11 * k) + FONT;
     F.dial = '900 ' + px(15 * k) + FONT;
-    F.key = '900 ' + px(11 * k) + FONT;
+    F.key = '900 ' + px(Math.max(11, 12 * k)) + FONT;
     // geometry
     L.xpH = Math.max(6, Math.round(8 * k));
     L.pr = Math.round(27 * k);                                   // portrait radius
     L.px = safe.l + Math.round(14 * k); L.py = safe.t + L.xpH + Math.round(10 * k);
     L.barX = L.px + L.pr * 2 + Math.round(10 * k); L.barW = Math.round(U.clamp(230 * k, 150, 280)); L.barH = Math.max(10, Math.round(13 * k));
+    L.barW = Math.max(115, Math.min(L.barW, Math.floor(V.w / 2 - L.barX - 85)));
     L.barY = L.py + L.pr - L.barH / 2 + Math.round(2 * k);
     L.iconS = Math.max(20, Math.round(28 * k)); L.iconY = L.py + L.pr * 2 + Math.round(10 * k);
     L.tx = V.w / 2; L.ty = safe.t + L.xpH + Math.round(34 * k);
     L.progW = Math.round(150 * k); L.progY = L.ty + Math.round(9 * k);
     L.bossW = Math.round(Math.min(560, V.w * (phone ? 0.5 : 0.44))); L.bossY = L.progY + Math.round(30 * k);
     L.bossH = Math.max(8, Math.round(10 * k));
-    L.rx = V.w - safe.r - Math.round(16 * k) - (lt ? 64 : 0);   // leave room for the touch pause button
+    layer.style.setProperty('--below-boss', (L.bossY + L.bossH + 9) + 'px');
+    L.rx = V.w - safe.r - Math.round(16 * k) - (lt ? 64 : 56);
     L.ry = safe.t + L.xpH + Math.round(24 * k);
     L.cy = safe.t + L.xpH + Math.round((lt ? 118 : 138) * k);
     // desktop dials
@@ -131,16 +136,82 @@ G.hud = (function () {
     const r = 4 * k; ctx.beginPath(); ctx.moveTo(mx, my - r); ctx.lineTo(mx + r, my); ctx.lineTo(mx, my + r); ctx.lineTo(mx - r, my); ctx.closePath();
     ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
   }
+  // Only one objective occupies the space below the clock. Boss health
+  // takes precedence, then timed opportunities, then the next encounter.
+  function objective(ctx, R) {
+    if (R.bossDefeated || (R.boss && !R.boss.dead) || st.bossA > 0.05) return;
+    const spawn = R.spawn, target = spawn.treasure, scout = R.scout;
+    let label = '', col = '#ffe3a3';
+    if (target && !target.dead && target.treasureUntil > R.time) {
+      label = '宝箱を追え　残り ' + Math.ceil(target.treasureUntil - R.time) + '秒';
+    } else if (spawn.surges) {
+      for (const s of spawn.surges) if (!s.done && s.total >= 12 && s.until > R.time) {
+        label = '群れ討伐　あと' + s.left + '体 ・ ' + Math.ceil(s.until - R.time) + '秒'; break;
+      }
+    }
+    if (!label && scout && !scout.done) label = '討伐 ' + R.kills + ' / ' + scout.goal + '　+' + scout.reward + ' モラ';
+    if (!label) {
+      const events = G.data.stages[R.stageId].events;
+      for (let i = spawn.evIdx; i < events.length; i++) {
+        const ev = events[i]; if (!ev.kind || ev.time <= R.time) continue;
+        label = (ev.boss ? 'ボス' : '強敵') + 'まで ' + U.fmtTime(Math.ceil(ev.time - R.time));
+        col = ev.time - R.time <= 10 ? '#ffbe8f' : '#d4fff2'; break;
+      }
+    }
+    if (!label) return;
+    ctx.save(); ctx.font = F.goal;
+    if (st.task !== label) { st.task = label; st.taskW = Math.ceil(ctx.measureText(label).width); }
+    const w = st.taskW + 36, h = Math.max(21, Math.round(24 * k)), y = L.progY + 8 + h / 2;
+    rr(ctx, L.tx - w / 2, y - h / 2, w, h, h / 2);
+    ctx.fillStyle = 'rgba(9,22,35,.79)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(244,221,169,.55)'; ctx.lineWidth = 1; ctx.stroke();
+    progMark(ctx, L.tx - w / 2 + 12, y, col);
+    ctx.textBaseline = 'middle'; text(ctx, label, L.tx + 5, y + 0.5, F.goal, col, 'center');
+    ctx.restore();
+  }
+  const markers = new Float32Array(12);
+  let markerN = 0;
   function offPtr(ctx, x, y, ic, col, big, now) {
-    const m = 30 * k, top = safe.t + L.xpH + m + 60 * k, cx = V.w / 2, cy = V.h / 2;
+    const m = Math.max(22, 30 * k), top = safe.t + L.xpH + m + 60 * k, cx = V.w / 2, cy = V.h / 2;
     const cam = V.cam, S = V.scale * cam.zoom * (1 + cam.punch);
     const sx = (x - cam.x) * S + V.w / 2, sy = (y - cam.y) * S + V.h / 2;
     if (sx > -10 && sx < V.w + 10 && sy > -10 && sy < V.h + 10) return;
     const dx = sx - cx, dy = sy - cy;
     const tx = dx ? ((dx > 0 ? V.w - safe.r - m : safe.l + m) - cx) / dx : Infinity;
     const ty = dy ? ((dy > 0 ? V.h - safe.b - m : top) - cy) / dy : Infinity;
-    const t = Math.min(tx, ty), ax = cx + dx * t, ay = cy + dy * t, ang = Math.atan2(dy, dx);
-    const r = (big ? 17 : 14) * k, bob = Math.sin(now * 5) * 3 * k;
+    const t = Math.min(tx, ty), ang = Math.atan2(dy, dx);
+    let ax = cx + dx * t, ay = cy + dy * t;
+    // Keep edge markers outside the controls, even with the large-button
+    // preset. Do not force layout by measuring DOM buttons every frame.
+    const W = V.w - safe.r, H = V.h - safe.b, large = G.save.data.settings.touchSize === 'l';
+    const left = (lt ? W - (large ? 250 : 230) : L.sX - L.sR) - m;
+    const above = (lt ? H - (large ? 202 : 190) : L.bY - L.bR - 22 * k) - m;
+    if (ax > left && ay > above) {
+      if (ax - left > ay - above || ax >= W - m - 1) ay = above;
+      else ax = left;
+    }
+    if (lt) {
+      const stick = G.input.stick;
+      const x0 = stick.active ? stick.ox : safe.l + V.w * 0.15;
+      const y0 = stick.active ? stick.oy : V.h * 0.7;
+      const gap = (large ? 78 : 68) + m;
+      if (U.dist2(x0, y0, ax, ay) < gap * gap) {
+        if (ax <= safe.l + m + 1 && y0 > top + gap) ay = y0 - gap;
+        else ax = x0 + gap;
+      }
+    }
+    if (ax < L.barX + L.barW + m) ay = Math.max(ay, L.itemsBottom + m);
+    if (ax > L.rx - 132 * k && st.comboA > 0.1) ay = Math.max(ay, L.cy + 30 * k + m);
+    ay = U.clamp(ay, top, H - m);
+    ax = U.clamp(ax, safe.l + m, W - m);
+    // If several pickups lie in the same direction the highest priority
+    // marker wins. The rest become visible as the player approaches.
+    for (let i = 0; i < markerN; i += 2) {
+      if (U.dist2(ax, ay, markers[i], markers[i + 1]) < Math.max(25, 37 * k) ** 2) return;
+    }
+    markers[markerN++] = ax; markers[markerN++] = ay;
+    const r = Math.max(big ? 13 : 11, (big ? 17 : 14) * k);
+    const bob = G.save.data.settings.reducedFx ? 0 : Math.sin(now * 5) * 3 * k;
     ctx.save(); ctx.translate(ax + Math.cos(ang) * bob, ay + Math.sin(ang) * bob);
     ctx.rotate(ang); ctx.beginPath(); ctx.moveTo(r + 9 * k, 0); ctx.lineTo(r - 1, -6 * k); ctx.lineTo(r - 1, 6 * k); ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.rotate(-ang);
     ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fillStyle = 'rgba(12,20,36,.88)'; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = col; ctx.stroke();
@@ -162,6 +233,7 @@ G.hud = (function () {
     const now = performance.now() / 1000; const rdt = st.t ? Math.min(0.1, now - st.t) : 1 / 60; st.t = now;
     const p = R.player, S = G.save.data.settings;
     const touch = lt;
+    updateHints(R);
     st.alpha += ((R.over ? 0 : 1) - st.alpha) * Math.min(1, rdt * (R.over ? 3 : 6));
     if (st.alpha < 0.01) return;
     ctx.save();
@@ -198,7 +270,7 @@ G.hud = (function () {
     ctx.fillStyle = 'rgba(6,12,24,.78)'; ctx.fillRect(0, 0, xw, xh + safe.t);
     const fw = xw * st.xp;
     ctx.fillStyle = C.xp; ctx.fillRect(0, safe.t, fw, xh);
-    if (fw > 4) {
+    if (fw > 4 && !S.reducedFx) {
       // shimmer + glowing tip
       const sp = ((now * 380) % (xw + 200)) - 100;
       if (sp < fw) { ctx.globalAlpha = A * 0.5; ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.max(0, sp - 40), safe.t, Math.min(80, fw - Math.max(0, sp - 40)), xh * 0.45); ctx.globalAlpha = A; }
@@ -207,7 +279,7 @@ G.hud = (function () {
       ctx.drawImage(g, fw - gs / 2, safe.t + xh / 2 - gs / 2, gs, gs);
       ctx.globalCompositeOperation = 'source-over';
     }
-    if (st.xp > 0.86) {
+    if (st.xp > 0.86 && !S.reducedFx) {
       // almost there: the whole bar breathes and the tip flares ("もうすぐレベルアップ!")
       const q = (st.xp - 0.86) / 0.14, pul = 0.5 + 0.5 * Math.sin(now * (8 + q * 8));
       ctx.globalCompositeOperation = 'lighter';
@@ -233,16 +305,20 @@ G.hud = (function () {
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,244,214,.5)'; ctx.beginPath(); ctx.arc(pcx, pcy, L.pr + 3 * k, -2.4, -0.7); ctx.stroke();
     // level badge
     {
-      const s = 1 + st.lvPop * 0.35, bw = 44 * k, bh = 17 * k, bx = pcx, by = pcy + L.pr - 2 * k;
+      const s = 1 + st.lvPop * 0.35, bw = Math.max(36, 44 * k), bh = Math.max(14, 17 * k), bx = pcx, by = pcy + L.pr - 2 * k;
       ctx.save(); ctx.translate(bx, by); ctx.scale(s, s);
       rr(ctx, -bw / 2, -bh / 2, bw, bh, bh / 2); ctx.fillStyle = '#16233a'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#d3bc8e'; ctx.stroke();
       ctx.textBaseline = 'middle'; text(ctx, st.lvTxt, 0, 0.5, F.tiny, st.lvPop > 0.05 ? '#fff3b0' : '#f5deb0', 'center'); ctx.textBaseline = 'alphabetic';
       ctx.restore();
     }
     // HP bar with trail + shield
-    st.hpT = st.hpT > hpF ? Math.max(hpF, st.hpT - rdt * 0.45) : hpF;
+    st.hpT = hpF > st.hpS || S.reducedFx ? hpF : Math.max(hpF, st.hpT - rdt * 0.45);
+    st.hpS = hpF;
     const bx = L.barX, by = L.barY, bw = L.barW, bh = L.barH;
     text(ctx, R.char.name || '', bx + 2, by - 5 * k, F.small, '#fff4d6', 'left', 'rgba(0,0,0,.75)', 3);
+    const left = Math.max(0, Math.ceil(p.xpNeed - p.xp));
+    if (left !== st.xpLeft) { st.xpLeft = left; st.xpTxt = 'あと ' + U.fmtNum(left) + ' XP'; }
+    text(ctx, st.xpTxt, bx + bw, by - 5 * k, F.small, xpF > 0.86 ? '#fff3ad' : '#bdffeb', 'right', 'rgba(6,12,24,.86)', 3);
     rr(ctx, bx - 2, by - 2, bw + 4, bh + 4, (bh + 4) / 2); ctx.fillStyle = 'rgba(6,12,24,.8)'; ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(211,188,142,.7)'; ctx.stroke();
     ctx.save(); rr(ctx, bx, by, bw, bh, bh / 2); ctx.clip();
@@ -293,6 +369,7 @@ G.hud = (function () {
         }
         x += s + gap;
       }
+      L.itemsBottom = y + (st.owned.length ? s : 0) + (S.showFps ? 20 * k : 0);
     }
 
     /* ===== timer + stage progress ===== */
@@ -320,6 +397,7 @@ G.hud = (function () {
       rr(ctx, x0, py, pw * pf, Math.max(3, 3 * k), 2); ctx.fillStyle = '#d3bc8e'; ctx.fill();
       progMark(ctx, x0 + pw * 0.5, py + 1.5 * k, pf >= 0.5 ? '#fff3b0' : '#c95a5a');
       progMark(ctx, x0 + pw, py + 1.5 * k, pf >= 1 ? '#fff3b0' : '#5cf2c8');
+      objective(ctx, R);
     }
 
     /* ===== Mora & kills (top-right) ===== */
@@ -331,6 +409,14 @@ G.hud = (function () {
       const kr = Math.round(st.kills); if (kr !== st.killN) { st.killN = kr; st.killTxt = U.fmtNum(kr); }
       const mr = Math.round(st.mora); if (mr !== st.moraN) { st.moraN = mr; st.moraTxt = U.fmtNum(mr); }
       counterRow(ctx, L.ry, st.moraTxt, 'mora', st.moraPop, '#ffe08a', 0);
+      if (R.time < st.coinUntil) {
+        const x = L.rx - (rowW[0] + 32 * k) * (1 + st.moraPop * 0.22);
+        if (x > V.w / 2 + 140 * k) {
+          ctx.save(); ctx.globalAlpha *= Math.min(1, (st.coinUntil - R.time) * 5);
+          text(ctx, st.coinTxt, x, L.ry - 2 * k, F.goal, '#ffe492', 'right', '#261708', 3);
+          ctx.restore();
+        }
+      }
       counterRow(ctx, L.ry + 26 * k, st.killTxt, 'hilichurl', st.killsPop * 0.6, '#fff7e6', 1);
       st.killsPop = Math.max(0, st.killsPop - rdt * 6); st.moraPop = Math.max(0, st.moraPop - rdt * 4);
     }
@@ -349,13 +435,11 @@ G.hud = (function () {
       st.comboA += (target - st.comboA) * Math.min(1, rdt * (target ? 10 : 2.2));
       if (st.comboA > 0.02 && st.comboShow >= 10) {
         const cs = st.comboShow, tier = cs >= 1000 ? 4 : cs >= 500 ? 3 : cs >= 200 ? 2 : cs >= 50 ? 1 : 0;
-        const col = tier >= 4 ? RAINBOW[((now * 9) | 0) % RAINBOW.length] : COMBO_COL[tier];
-        const s = 1 + st.comboPop * (0.3 + tier * 0.06);
+        const col = tier >= 4 ? (S.reducedFx ? '#ffdc78' : RAINBOW[((now * 4) | 0) % RAINBOW.length]) : COMBO_COL[tier];
+        const accent = S.reducedFx ? 0 : st.comboPop * (cs % 10 === 0 ? 1 : 0.45);
+        const s = (1 + accent * 0.2) * Math.min(1, 4 / st.comboTxt.length);
         const decay = R.comboTimer > 0 ? U.clamp(R.comboTimer / 2.2, 0, 1) : 0;
-        // the bigger the combo the more it trembles (reducedFx: calmer)
-        const jit = (S.reducedFx ? 0.4 : 1) * (tier * 0.9 + st.comboPop * 3) * k;
-        const jx = jit ? Math.sin(now * 53) * jit : 0, jy = jit ? Math.cos(now * 47) * jit * 0.7 : 0, jr = tier >= 2 ? Math.sin(now * 31) * 0.012 * tier : 0;
-        ctx.save(); ctx.globalAlpha = A * st.comboA; ctx.translate(L.rx + jx, L.cy + jy); ctx.rotate(jr); ctx.scale(s, s);
+        ctx.save(); ctx.globalAlpha = A * st.comboA; ctx.translate(L.rx, L.cy); ctx.scale(s, s);
         if (tier >= 1) { ctx.globalCompositeOperation = 'lighter'; const gs = 110 * k; ctx.globalAlpha = A * st.comboA * (0.35 + 0.15 * tier); ctx.drawImage(glow(col, 128), -gs * 0.7, -gs * 0.62, gs, gs * 0.8); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = A * st.comboA; }
         text(ctx, st.comboTxt, 0, 0, F.combo, col, 'right', 'rgba(8,14,26,.9)', Math.max(4, 6 * k));
         text(ctx, 'COMBO', 0, 16 * k, F.comboL, '#f5deb0', 'right', 'rgba(8,14,26,.9)', 3);
@@ -424,36 +508,50 @@ G.hud = (function () {
       if (bCd > st.bMax || bCd <= 0) st.bMax = Math.max(bCd, 0.001);
       const sF = sCd > 0 ? U.clamp(sCd / st.sMax, 0, 1) : 0, bF = bCd > 0 ? U.clamp(bCd / st.bMax, 0, 1) : 0;
       const ready = enF >= 1 && bCd <= 0;
+      const stock = R.wstate.bunnyMax > 1 ? R.wstate.bunnyCharges + '/' + R.wstate.bunnyMax : '';
       if (ready && !st.tb.sr) st.readyT = 1;
       st.tb.sr = ready;
       if (touch) {
         const tb = st.tb;
-        if (Math.abs(tb.s - sF) > 0.008 || Math.abs(tb.b - bF) > 0.008 || tb.r !== ready || Math.abs(tb.e - enF) > 0.008) {
+        const sd = U.fmtCooldown(sCd), bd = U.fmtCooldown(bCd), pct = Math.floor(enF * 100);
+        if (Math.abs(tb.s - sF) > 0.008 || Math.abs(tb.b - bF) > 0.008 || tb.r !== ready || tb.pct !== pct || tb.sd !== sd || tb.bd !== bd || tb.stock !== stock) {
           tb.s = sF; tb.b = bF; tb.r = ready; tb.e = enF;
-          try { G.input.setButtons(sF, bF, ready, enF, sCd, bCd); } catch (e) { }
+          tb.sd = sd; tb.bd = bd; tb.pct = pct;
+          tb.stock = stock;
+          G.input.setButtons(sF, bF, ready, enF, sCd, bCd, stock);
         }
       } else {
         dial(ctx, L.sX, L.sY, L.sR, C.sDisc, R.char.skillIcon || 'bunny', sF, sCd, sCd <= 0, null, 'F', now, A);
+        if (stock) text(ctx, stock, L.sX, L.sY - L.sR - 7 * k, F.goal, '#ffecb5', 'center', '#162033', 3);
         dial(ctx, L.bX, L.bY, L.bR, C.bDisc, R.char.burstIcon || 'rain', bF, bCd, ready, enF, 'Q', now, A);
       }
     }
 
     /* ===== off-screen pointers ===== */
     {
-      if (R.pickups) { let n = 0; for (let i = 0; i < R.pickups.length && n < 4; i++) { const o = R.pickups[i]; if (o.type === 'chest' || o.type === 'relic' || o.type === 'godchest') { offPtr(ctx, o.x, o.y, o.type === 'relic' ? 'relic' : 'chest', '#ffd86b', o.type === 'godchest', now); n++; } } }
-      if (R.boss && !R.boss.dead) offPtr(ctx, R.boss.x, R.boss.y, R.boss.def.atlas === 'venti' ? 'venti' : 'ruin', '#ff5a5a', true, now);
+      markerN = 0;
+      if (R.boss && !R.boss.dead) offPtr(ctx, R.boss.x, R.boss.y, R.boss.def.icon || R.boss.def.atlas || 'ruin', '#ff5a5a', true, now);
+      const chest = R.gf && R.gf.chest;
+      if (chest && !chest.opening) offPtr(ctx, chest.x, chest.y, 'chest', '#ffd86b', true, now);
+      const target = R.spawn.treasure;
+      if (target && !target.dead) offPtr(ctx, target.x, target.y, 'chest', '#ffdd7a', true, now);
+      const limit = markerN + 8;
+      for (let i = R.pickups.length - 1; i >= 0 && markerN < limit; i--) {
+        const o = R.pickups[i];
+        if (o.type === 'relic' || o.type === 'chest') offPtr(ctx, o.x, o.y, o.type, o.type === 'relic' ? '#9fe8c8' : '#ffd86b', false, now);
+      }
     }
 
     /* ===== FPS ===== */
     if (S.showFps) {
       st.fpsT -= rdt; if (st.fpsT <= 0) { st.fpsT = 0.5; st.fpsTxt = Math.round(G.fps) + ' FPS'; }
-      text(ctx, st.fpsTxt, L.px, L.iconY + L.iconS * (st.owned.length > 6 ? 2 : 1) + 20 * k, F.small, G.fps < 45 ? '#ff9a8a' : '#9fffd9', 'left', 'rgba(0,0,0,.8)', 3);
+      text(ctx, st.fpsTxt, L.px, L.itemsBottom, F.small, G.fps < 45 ? '#ff9a8a' : '#9fffd9', 'left', 'rgba(0,0,0,.8)', 3);
     }
     ctx.restore();
   }
 
   function dial(ctx, x, y, r, disc, ic, cdF, cd, ready, enF, key, now, A) {
-    if (ready && enF != null) flames(ctx, x, y, r, now, A);
+    if (ready && enF != null && !G.save.data.settings.reducedFx) flames(ctx, x, y, r, now, A);
     if (ready) {
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = A * (enF != null ? 0.55 + 0.3 * Math.sin(now * 5) : 0.35);
       const gs = r * 3.6; ctx.drawImage(glow(enF != null ? '#ffb347' : '#ffe7a8', 128), x - gs / 2, y - gs / 2, gs, gs);
@@ -464,7 +562,7 @@ G.hud = (function () {
     if (cdF > 0) {
       ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * cdF); ctx.closePath();
       ctx.fillStyle = 'rgba(4,8,16,.62)'; ctx.fill();
-      ctx.textBaseline = 'middle'; text(ctx, cd >= 10 ? String(Math.ceil(cd)) : cd.toFixed(1), x, y + 1, F.dial, '#ffffff', 'center', 'rgba(0,0,0,.8)', 3); ctx.textBaseline = 'alphabetic';
+      ctx.textBaseline = 'middle'; text(ctx, U.fmtCooldown(cd), x, y + 1, F.dial, '#ffffff', 'center', 'rgba(0,0,0,.8)', 3); ctx.textBaseline = 'alphabetic';
     }
     ctx.lineWidth = Math.max(2, 2 * k); ctx.strokeStyle = ready ? '#fff4d6' : '#d3bc8e'; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
     if (enF != null) {
@@ -477,7 +575,7 @@ G.hud = (function () {
     const kx = x - r * 0.72, ky = y + r * 0.72, kr = 9 * k;
     ctx.beginPath(); ctx.arc(kx, ky, kr, 0, TAU); ctx.fillStyle = '#ece5d8'; ctx.fill();
     ctx.textBaseline = 'middle'; text(ctx, key, kx, ky + 0.5, F.key, '#3f4659', 'center'); ctx.textBaseline = 'alphabetic';
-    if (ready && enF != null) text(ctx, 'READY', x, y - r - 12 * k, F.key, '#ffe7a8', 'center', 'rgba(0,0,0,.8)', 3);
+    if (enF != null) text(ctx, ready ? 'READY' : Math.floor(enF * 100) + '%', x, y - r - 13 * k, F.goal, ready ? '#ffe7a8' : '#fff7db', 'center', 'rgba(0,0,0,.85)', 3);
   }
 
   /** flickering flame tongues licking around a ready burst dial (cheap: a handful of bezier petals, additive) */
@@ -499,18 +597,64 @@ G.hud = (function () {
   /* ---------- DOM banners ---------- */
   const E = (...a) => G.ui.el(...a);
   function add(node, life) { layer.append(node); setTimeout(() => node.remove(), life); return node; }
-  let noteN = 0;
   const on = (ev, fn) => G.bus.on(ev, d => { try { if (G.scene === 'run' && G.run) fn(d); } catch (e) { console.error('[hud]', ev, e); } });
+  // Keep a magnet's coin total beside the counter, clear of the character.
+  on('pickup', o => {
+    if (o.type !== 'mora' || !o.gained) return;
+    const t = G.run.time;
+    if (t >= st.coinUntil || t - st.coinStart > 1.2) { st.coins = 0; st.coinStart = t; }
+    st.coins += o.gained; st.coinUntil = t + 0.7;
+    st.coinTxt = '+' + U.fmtNum(st.coins);
+  });
   let lastNote = { text: '', t: 0, node: null };
+  const advice = {
+    amber: '離れて自動射撃 ・ ウサギで敵を誘導',
+    xingqiu: '回る剣の先を敵に当てよう',
+    ningguang: '敵と距離をとって宝石を放とう',
+    chongyun: '敵を引きつけて氷の一撃'
+  };
+  function showHint(R) {
+    if (st.hint) st.hint.remove();
+    if (R.time > 8 || R.over || G.save.data.stats.runs >= 4) return;
+    const keys = G.input.touchMode
+      ? ['左側をドラッグ', '移動', '右側', 'スキル・爆発']
+      : ['WASD / 矢印', '移動', 'F', 'スキル', 'Q', '爆発', 'Esc', '休憩'];
+    st.hint = E('div', { class: 'run-hint' },
+      E('div', null, keys.map((s, i) => E(i % 2 ? 'span' : 'kbd', null, s))),
+      E('small', null, advice[R.charId] || '近くの敵を自動攻撃'));
+    layer.append(st.hint);
+  }
+  on('touchMode', () => showHint(G.run));
+  on('actionDenied', d => {
+    if (st.denied) st.denied.node.remove();
+    const node = E('div', { class: 'run-denied', role: 'status' });
+    st.denied = { node, action: d.action, until: G.run.time + 1.45, wait: d.seconds > 0 };
+    layer.append(node);
+  });
+  function updateHints(R) {
+    if (st.warning && (R.time >= st.warning.until || R.bossDefeated || !st.warning.node.isConnected)) {
+      st.warning.node.remove(); st.warning = null;
+    }
+    if (st.hint && (R.boss || R.time >= (G.save.data.stats.runs ? 5 : 8))) {
+      st.hint.classList.add('out'); const n = st.hint; st.hint = null; setTimeout(() => n.remove(), 280);
+    }
+    const d = st.denied;
+    if (!d) return;
+    const p = R.player, skill = d.action === 'skill', cd = skill ? p.skillCd : p.burstCd;
+    const need = Math.ceil(R.char.energyCost - p.energy);
+    if (R.time >= d.until || (cd <= 0 && (skill ? d.wait : need <= 0))) {
+      d.node.remove(); st.denied = null; return;
+    }
+    const label = cd > 0 ? (skill ? 'スキル' : '爆発') + 'まで ' + U.fmtCooldown(cd) + '秒'
+      : skill ? '今は使えません' : '爆発まで エネルギーあと' + need;
+    if (label !== d.label) { d.label = label; d.node.textContent = label; }
+  }
   on('stageEvent', ev => {
     if (!ev) return;
     if (ev.kind === 'surge') {
-      // spawner also emits a plain notice with the same text right before — replace it with the big surge band
-      layer.querySelectorAll('.bn-note').forEach(n => { if (n.textContent === ev.text) n.remove(); });
-      layer.querySelectorAll('.bn-surge').forEach(n => n.remove());
+      layer.querySelectorAll('.bn-surge,.bn-note:not(.urgent),.bn-stage').forEach(n => n.remove());
       const col = ev.color || '#ff7a9a';
       add(E('div', { class: 'bn bn-surge', style: `--c:${col}` }, E('div', { class: 'sx' }, E('i', null, '》》'), E('div', null, E('small', null, 'HORDE SURGE'), ev.text || '大群が来る！'), E('i', null, '《《'))), 3000);
-      try { G.audio.sfx('bossWarning', { soft: true }); } catch (e) { }
       return;
     }
     if (ev.kind === 'bossPhase') {
@@ -525,38 +669,47 @@ G.hud = (function () {
     add(E('div', { class: 'bn bn-stage' }, E('div', { class: 'bx' }, E('small', null, U.fmtTime(ev.time || G.run.time)), ev.banner)), 2900);
   });
   on('bossWarning', ev => {
-    layer.querySelectorAll('.bn-warn,.warn-vig').forEach(n => n.remove());
-    try { G.audio.sfx('bossWarning'); } catch (e) { }
+    G.run.lastWarning = { time: G.run.time, text: ev?.banner || '強敵接近' };
+    layer.querySelectorAll('.bn-warn,.warn-vig,.bn-stage,.bn-note,.bn-gold').forEach(n => n.remove());
     if (!G.save.data.settings.reducedFx) add(E('div', { class: 'warn-vig' }), 3200);
     add(E('div', { class: 'bn bn-warn' }, E('div', { class: 'wband' }, E('div', { class: 'wt' }, 'WARNING')), E('div', { class: 'ws' }, (ev && ev.banner) || '強敵接近')), 3500);
   });
   const GOLD_RX = /群れボーナス|宝箱|進化|星の大玉|★/;
   function isGold(n) { return !!(n.gold || (n.color && /^#ffd24a$/i.test(n.color)) || GOLD_RX.test(n.text)); }
-  let goldN = 0;
   function goldBanner(n) {
     // 「群れボーナス！」「宝箱ヒルチャール」etc: a gold ribbon with a shine sweep and bursting stars
     const low = G.save.data.settings.reducedFx, sad = /逃げられ|にげられ/.test(n.text);
-    const i = goldN++ % 2;
-    layer.querySelectorAll('.bn-gold').forEach(g => { if (g._slot === i) g.remove(); });
+    layer.querySelectorAll('.bn-gold,.bn-note:not(.urgent)').forEach(g => g.remove());
     const m = n.text.match(/^(.+?[！!])\s*(.*)$/);
     const main = m ? m[1] : n.text, sub = m ? m[2] : '';
     const stars = E('div', { class: 'gstars' });
     if (!low && !sad) for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2; stars.append(E('i', { style: `--tx:${Math.round(Math.cos(a) * (120 + Math.random() * 80))}px;--ty:${Math.round(Math.sin(a) * (40 + Math.random() * 30))}px;--d:${(Math.random() * 0.15).toFixed(2)}s` }, '✦')); }
     const node = E('div', { class: 'bn bn-gold' + (sad ? ' sad' : '') }, E('div', { class: 'gx' }, stars, E('b', { class: 'gm' }, main), sub ? E('small', null, sub) : null));
-    node._slot = i; node.style.marginTop = (i * 52) + 'px';
     add(node, 3000);
-    // plain notices already on screen slide down out of the ribbon's way
-    layer.querySelectorAll('.bn-note').forEach(q => { q.classList.add('below'); });
     try { G.audio.sfx(sad ? 'denied' : 'star', { rarity: 4 }); } catch (e) { }
     return node;
   }
   on('notice', n => {
     if (!n || !n.text) return;
-    if (isGold(n)) { lastNote = { text: n.text, t: performance.now(), node: goldBanner(n) }; return; }
-    const i = noteN++ % 3;
-    const node = E('div', { class: 'bn bn-note' + (layer.querySelector('.bn-gold') ? ' below' : '') }, E('div', { class: 'nx', style: `color:${n.color || '#fff'}` }, n.text));
-    node.style.marginTop = (i * 36) + 'px';
-    add(node, 2700);
+    if (lastNote.text === n.text && performance.now() - lastNote.t < 1000) return;
+    const urgent = n.urgent || /注意|にげ|逃げて|入って|はなれて|足元|かこまれ|本気|よけて/.test(n.text);
+    if (urgent) {
+      G.run.lastWarning = { time: G.run.time, text: n.text };
+      layer.querySelectorAll('.bn-note,.bn-gold,.bn-stage').forEach(b => b.remove());
+    }
+    else if (layer.querySelector('.urgent,.bn-warn')) return;
+    else if (isGold(n)) { lastNote = { text: n.text, t: performance.now(), node: goldBanner(n) }; return; }
+    else if (layer.querySelector('.bn-gold,.bn-surge,.bn-stage,.bn-big')) return;
+    const notes = layer.querySelectorAll('.bn-note'), limit = V.h < 520 ? 1 : 2;
+    if (notes.length >= limit) notes[0].remove();
+    const node = E('div', { class: 'bn bn-note' + (urgent ? ' urgent' : ''), role: urgent ? 'alert' : 'status' },
+      E('div', { class: 'nx', style: { color: urgent ? '#fff7e8' : n.color || '#fff' } }, n.text));
+    if (urgent) {
+      // Match the simulation clock: a pause or card selection cannot use
+      // up the time needed to read a boss telegraph.
+      layer.append(node); st.warning = { node, until: G.run.time + 2.3 };
+    } else add(node, 2700);
+    layer.querySelectorAll('.bn-note').forEach((b, i) => { b.style.marginTop = (i * 34) + 'px'; });
     lastNote = { text: n.text, t: performance.now(), node };
   });
   function big(cls, kick, title, desc, life) {
@@ -574,9 +727,9 @@ G.hud = (function () {
     refreshOwned(G.run);
   });
   on('bossKilled', e => { if (!e || !e.def) return; if (e.def.final) { big('fall', 'DEFEATED', e.def.name + ' 撃破', '残された宝箱をひろおう', 3400); return; } big('kill', 'DEFEATED', e.def.name + ' 撃破！', 'ごほうびの宝箱をひろおう！', 2600); });
-  on('bossEnrage', e => { add(E('div', { class: 'bn bn-note' }, E('div', { class: 'nx', style: 'color:#ff9a8a' }, ((e && e.def && e.def.name) || 'ボス') + ' が本気になった！')), 2700); });
+  on('bossEnrage', e => G.bus.emit('notice', { text: (e?.def?.name || 'ボス') + 'が本気になった！', urgent: true }));
   G.bus.on('upgrade', () => { if (G.run) refreshOwned(G.run); });
-  G.bus.on('runStart', R => { resetState(); layer.innerHTML = ''; refreshOwned(R); lw = -1; touchIcons(R); });
+  G.bus.on('runStart', R => { resetState(); layer.innerHTML = ''; lastNote = { t: -1000 }; refreshOwned(R); lw = -1; touchIcons(R); showHint(R); });
   /** touch skill/burst buttons show this character's icons (procedural ones as data URLs, cached) */
   const iconUrlCache = {};
   function iconUrl(name) {
@@ -611,7 +764,7 @@ G.hud = (function () {
   }
   function pop(key) { st.popKey = key; st.popT = performance.now() / 1000; }
   G.bus.on('scene', s => { if (s !== 'run') layer.innerHTML = ''; });
-  G.bus.on('runEnd', () => setTimeout(() => { layer.querySelectorAll('.bn-note,.bn-stage,.bn-warn,.warn-vig').forEach(n => n.remove()); }, 400));
+  G.bus.on('runEnd', () => { layer.replaceChildren(); st.denied = st.hint = null; });
   addEventListener('resize', () => { lw = -1; });
 
   return { draw, layer, slotRect, pop };
