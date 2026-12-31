@@ -507,7 +507,8 @@ G.render = (function () {
     const cam = V.cam, S = V.scale * cam.zoom * (1 + cam.punch);
     const sh = G.fx ? G.fx.shakeOffset() : { x: 0, y: 0 };
     ctx.save();
-    ctx.setTransform(V.dpr * S, 0, 0, V.dpr * S, V.dpr * (V.w / 2 + sh.x) - cam.x * V.dpr * S, V.dpr * (V.h / 2 + sh.y) - cam.y * V.dpr * S);
+    const dpr = ctx.canvas === V.canvas ? V.dpr : ctx.canvas.width / Math.max(1, V.w);
+    ctx.setTransform(dpr * S, 0, 0, dpr * S, dpr * (V.w / 2 + sh.x) - cam.x * dpr * S, dpr * (V.h / 2 + sh.y) - cam.y * dpr * S);
   }
 
   /** world → CSS pixel screen coords */
@@ -520,11 +521,36 @@ G.render = (function () {
   function halfExtents() { const S = V.scale * V.cam.zoom; return { x: V.w / 2 / S, y: V.h / 2 / S }; }
 
   /** full frame render for the run scene */
-  const OFF = {}; 
-  const sortBuf = [];
+  const OFF = {};
+  const sortBuf = [], worldLabels = [];
+  // These two rare ground/pickup labels are important cues. Retain their
+  // original transform/style but rasterise them on the sharp late pass when
+  // the main world uses a lower DPR. Ordinary assets and effects stay cheap.
+  function worldLabel(ctx, text, x, y, stroke = false) {
+    if (!G.hud?.needsComposite()) {
+      if (stroke) ctx.strokeText(text, x, y);
+      ctx.fillText(text, x, y); return;
+    }
+    worldLabels.push({ text, x, y, stroke, transform:ctx.getTransform(), alpha:ctx.globalAlpha,
+      font:ctx.font, align:ctx.textAlign, baseline:ctx.textBaseline, fill:ctx.fillStyle,
+      outline:ctx.strokeStyle, width:ctx.lineWidth, join:ctx.lineJoin });
+  }
+  function flushLabels(ctx, ratio) {
+    if (!worldLabels.length) return;
+    ctx.save();
+    for (const l of worldLabels) {
+      const m=l.transform;
+      ctx.setTransform(m.a*ratio,m.b*ratio,m.c*ratio,m.d*ratio,m.e*ratio,m.f*ratio);
+      ctx.globalAlpha=l.alpha; ctx.globalCompositeOperation='source-over';
+      ctx.font=l.font; ctx.textAlign=l.align; ctx.textBaseline=l.baseline; ctx.lineJoin=l.join;
+      if (l.stroke) { ctx.lineWidth=l.width; ctx.strokeStyle=l.outline; ctx.strokeText(l.text,l.x,l.y); }
+      ctx.fillStyle=l.fill; ctx.fillText(l.text,l.x,l.y);
+    }
+    ctx.restore(); worldLabels.length=0;
+  }
   function drawRun(ctx) {
     const R = G.run; if (!R) return;
-    adaptQuality();
+    adaptQuality(); worldLabels.length = 0;
     ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
     beginWorld(ctx);
     const PT = G.render.PT; let pt0 = PT ? performance.now() : 0;
@@ -560,19 +586,31 @@ G.render = (function () {
     G.fx.draw(ctx);
     G.enemyFx.drawDebris(ctx);
     if (PT) { const n = performance.now(); PT.fx = (PT.fx || 0) + n - pt0; pt0 = n; }
-    G.fx.drawNumbers(ctx);
+    // Main background, actors, floor and particles were painted at the
+    // adaptive world resolution. Present at display DPI before drawing text.
+    const transform = ctx.getTransform();
+    const composite = (worldLabels.length || G.fx.hasReadableText()) ? G.hud?.composeWorld(ctx) : null;
+    const dpi = composite ? G.hud.resolution() : V.dpr;
+    const ratio = dpi / V.dpr;
+    if (composite) {
+      ctx.restore(); ctx = composite; ctx.save();
+      ctx.setTransform(transform.a*ratio,transform.b*ratio,transform.c*ratio,transform.d*ratio,transform.e*ratio,transform.f*ratio);
+    }
+    flushLabels(ctx, ratio);
+    G.fx.drawNumbers(ctx, dpi);
     G.player.drawFocus(ctx);
     if (PT) { const n = performance.now(); PT.nums = (PT.nums || 0) + n - pt0; pt0 = n; }
     G.enemies.drawAir && G.enemies.drawAir(ctx);
     if (PT) { const n = performance.now(); PT.eair = (PT.eair || 0) + n - pt0; pt0 = n; }
     ctx.restore();
     // screen space
-    ctx.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
+    ctx.setTransform(dpi, 0, 0, dpi, 0, 0);
     G.godfall && G.godfall.drawScreen(ctx); // v6: dim + rain after the god falls
     G.fx.drawScreen && G.fx.drawScreen(ctx);
     G.hud && G.hud.draw(ctx);
     if (PT) { const n = performance.now(); PT.rest = (PT.rest || 0) + n - pt0; PT.frames = (PT.frames || 0) + 1; }
+    return ctx; // debug overlays must follow the actual presentation surface
   }
 
-  return { customActors, resize, drawActor, dirRow, shadow, icon, drawFloor, drawAmbientWorld, drawAtmosphere, gust, OFF, setQuality, _ft: () => FT, beginWorld, toScreen, onScreen, halfExtents, drawRun };
+  return { customActors, resize, drawActor, dirRow, shadow, icon, drawFloor, drawAmbientWorld, drawAtmosphere, gust, OFF, setQuality, _ft: () => FT, beginWorld, toScreen, onScreen, halfExtents, drawRun, worldLabel };
 })();

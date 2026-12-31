@@ -19,21 +19,40 @@ G.hud = (function () {
   document.body.append(probe);
   const layer = document.createElement('div'); layer.id = 'hudfx'; document.body.append(layer);
   // The world intentionally drops to DPR 1 on mobile to preserve frame rate.
-  // Draw readable text/bars on a separate, transparent high-DPI plane.
+  // Reuse the existing high-DPI surface for crisp late-pass combat text and HUD.
   const surface = document.createElement('canvas'); surface.id = 'game-hud';
   surface.setAttribute('aria-hidden', 'true'); document.body.append(surface);
   const hudCtx = surface.getContext('2d', { alpha: true });
   let surfaceDpr = 0;
-  function drawOverlay(worldCtx) {
-    if (!hudCtx) { draw(worldCtx); return; }
-    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
-    const w = Math.round(V.w * dpr), h = Math.round(V.h * dpr);
+  const desiredDpr = () => Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+  const needsComposite = () => !!hudCtx && desiredDpr() > V.dpr + 0.01;
+  function prepareSurface() {
+    const dpr = desiredDpr(), w = Math.round(V.w * dpr), h = Math.round(V.h * dpr);
     if (surface.width !== w || surface.height !== h || surfaceDpr !== dpr) {
       surface.width = w; surface.height = h; surfaceDpr = dpr; lw = -1;
     }
     hudCtx.setTransform(1, 0, 0, 1, 0, 0);
-    hudCtx.clearRect(0, 0, w, h);
-    hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hudCtx.globalAlpha = 1; hudCtx.globalCompositeOperation = 'source-over';
+    return dpr;
+  }
+  function composeWorld(worldCtx) {
+    if (!needsComposite()) return null;
+    prepareSurface();
+    // One inexpensive upscale of the already-painted opaque world. No second
+    // world pass and no extra canvas allocation. The following text, hostile
+    // projectiles and cinematic overlays keep their original ordering and
+    // blend against the same world pixels rather than a transparent background.
+    hudCtx.imageSmoothingEnabled = true; hudCtx.imageSmoothingQuality = 'low';
+    hudCtx.drawImage(worldCtx.canvas, 0, 0, surface.width, surface.height);
+    return hudCtx;
+  }
+  function drawOverlay(worldCtx) {
+    if (!hudCtx) { draw(worldCtx); return; }
+    if (worldCtx !== hudCtx) {
+      prepareSurface();
+      hudCtx.clearRect(0, 0, surface.width, surface.height);
+    }
+    hudCtx.setTransform(surfaceDpr, 0, 0, surfaceDpr, 0, 0);
     draw(hudCtx);
   }
 
@@ -788,5 +807,5 @@ G.hud = (function () {
   addEventListener('resize', () => { lw = -1; });
   addEventListener('mondo-safe-area', () => { lw = -1; V.resizeId = (V.resizeId || 0) + 1; });
 
-  return { draw: drawOverlay, layer, slotRect, pop };
+  return { draw: drawOverlay, composeWorld, needsComposite, resolution: () => surfaceDpr, layer, slotRect, pop };
 })();

@@ -290,8 +290,8 @@ G.loot = (function () {
     G.render.icon(ctx, 'chest', o.x, y + Math.sin(t * 10) * 0.05, 1.7, Math.sin(t * 12) * 0.08);
     ctx.save(); ctx.translate(o.x, y - 1.9 - Math.abs(Math.sin(t * 4)) * 0.35); ctx.scale(1 / 40, 1 / 40);
     ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 6; ctx.strokeStyle = '#5a2a00'; ctx.strokeText('進化！', 0, 0);
-    ctx.fillStyle = '#ffe07a'; ctx.fillText('進化！', 0, 0);
+    ctx.lineWidth = 6; ctx.strokeStyle = '#5a2a00';
+    ctx.fillStyle = '#ffe07a'; G.render.worldLabel(ctx, '進化！', 0, 0, true);
     ctx.restore();
   }
 

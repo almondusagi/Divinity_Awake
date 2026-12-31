@@ -695,7 +695,7 @@ G.debugPanel = (function () {
   function hookDraw() {
     if (G.render._dbgDraw) return;
     const orig = G.render.drawRun; G.render._dbgDraw = orig;
-    G.render.drawRun = function (ctx) { orig.apply(this, arguments); if (on && T.hitbox && G.run) { try { drawHit(ctx); } catch (e) { console.error('[debugpanel]', e); } } };
+    G.render.drawRun = function (ctx) { const presented = orig.apply(this, arguments) || ctx; if (on && T.hitbox && G.run) { try { drawHit(presented); } catch (e) { console.error('[debugpanel]', e); } } return presented; };
   }
   function circ(ctx, x, y, r) { ctx.beginPath(); ctx.arc(x, y, Math.max(0.02, r), 0, U.TAU); ctx.stroke(); }
   function rect(ctx, x, y, ang, len, w, fromStart) {

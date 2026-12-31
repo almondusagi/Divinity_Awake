@@ -846,7 +846,7 @@ G.fx = (function () {
      gradient, dark outline, coloured outer glow and a swoosh band behind it. */
   const labelCache = new Map(); let fontGen = 0;
   try { document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => { fontGen++; labelCache.clear(); }); } catch (err) { /* old browsers */ }
-  const LFS = 64;
+  const LFS = 96;
   function labelSprite(text, color) {
     const key = text + color; let s = labelCache.get(key); if (s) return s;
     const probe = mk(4, 4).getContext('2d'); probe.font = font(LFS); const tw = probe.measureText(text).width;
@@ -884,7 +884,7 @@ G.fx = (function () {
     n.cw = W; n.ch = H; n.rpx = px; n.dirty = false;
   }
   const numProbe = mk(4, 4).getContext('2d');
-  function drawNumbersImpl(ctx) {
+  function drawNumbersImpl(ctx, dpr = G.view.dpr || 1) {
     const m = ctx.getTransform();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -896,14 +896,14 @@ G.fx = (function () {
       else numberOrder[front++] = i;
     }
     const density = clamp01((front - 6) / 22), quiet = reduced();
-    drawNumberGroup(ctx, m, 0, front, density, quiet);
-    drawLabels(ctx, m, density, quiet);
-    drawNumberGroup(ctx, m, back, NMAX, density, quiet);
+    drawNumberGroup(ctx, m, 0, front, density, quiet, dpr);
+    drawLabels(ctx, m, density, quiet, dpr);
+    drawNumberGroup(ctx, m, back, NMAX, density, quiet, dpr);
     ctx.globalAlpha = 1; ctx.setTransform(m);
   }
-  function drawNumberGroup(ctx, m, start, end, density, quiet) {
+  function drawNumberGroup(ctx, m, start, end, density, quiet, dpr) {
     if (start === end) return;
-    const A = m.a, E = m.e, F = m.f, dpr = G.view.dpr || 1;
+    const A = m.a, E = m.e, F = m.f;
     const starSpr = SPR[cset('#ffd54a').star], flareSpr = SPR[MK.flare('#ffd54a')];
     const hero = G.run?.player, clipW = ctx.canvas.width, clipH = ctx.canvas.height;
     for (let i = start; i < end; i++) {
@@ -944,20 +944,21 @@ G.fx = (function () {
       ctx.setTransform(s, 0, 0, s, sx, sy);
       ctx.globalAlpha = al;
       // glyphs are rasterised once into the slot's own canvas (stroke+fill text every frame was the costliest fx draw)
-      if (n.dirty || !n.cv || Math.abs(n.rpx - px) > px * 0.2) numGlyph(n, px);
+      const glyphPx = Math.ceil(px * (dpr > 1 ? 1.2 : 1));
+      if (n.dirty || !n.cv || n.fontGen !== fontGen || Math.abs(n.rpx - glyphPx) > glyphPx * 0.2) { numGlyph(n, glyphPx); n.fontGen = fontGen; }
       const q = px / n.rpx, gw = n.cw * q, gh = n.ch * q;
       ctx.drawImage(n.cv, 0, 0, n.cw, n.ch, -gw / 2, -gh / 2, gw, gh);
       if (n.react) {
-        const lp = Math.max(9, px * 0.78), ly = -px * 1.05, ls = labelSprite(n.react, n.rcolor);
+        const lp = Math.max(9 * dpr, px * 0.78), ly = -px * 1.05, ls = labelSprite(n.react, n.rcolor);
         ctx.drawImage(ls.cv, -ls.w * lp / 2, ly - ls.h * lp / 2, ls.w * lp, ls.h * lp);
       }
     }
   }
-  function drawLabels(ctx, m, density, quiet) {
+  function drawLabels(ctx, m, density, quiet, dpr) {
     const A = m.a, E = m.e, F = m.f, hero = G.run?.player;
     for (let i = 0; i < LMAX; i++) {
       const l = labels[i]; if (!l.on) continue;
-      const k = l.t / l.life, px = Math.max(11 * (G.view.dpr || 1), l.size * A * (l.big ? 1.08 : 1) * (1 - density * 0.23));
+      const k = l.t / l.life, px = Math.max(11 * dpr, l.size * A * (l.big ? 1.08 : 1) * (1 - density * 0.23));
       // pop: overshoot 1.45 → settle with a little bounce, then stretch-out fade at the end
       let sc = l.t < 0.1 ? 0.3 + 1.15 * U.ease.outCubic(l.t / 0.1) : l.t < 0.42 ? 1 + 0.45 * Math.cos((l.t - 0.1) / 0.32 * Math.PI * 2.5) * (1 - (l.t - 0.1) / 0.32) : 1;
       let sxk = 1, al = 1;
@@ -1040,7 +1041,7 @@ G.fx = (function () {
       ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(20,4,2,.9)'; ctx.strokeText(cut.name + '・元素爆発', tx - fs * 1.45, ty - fs * 1.08);
       ctx.fillStyle = '#ffe7b8'; ctx.fillText(cut.name + '・元素爆発', tx - fs * 1.45, ty - fs * 1.08);
       ctx.font = font(fs, true); ctx.textAlign = 'center';
-      if (!cut.grad || cut.gradH !== fs) { const g = ctx.createLinearGradient(0, ty - fs * 0.8, 0, ty + fs * 0.1); g.addColorStop(0, '#fffbe8'); g.addColorStop(0.45, '#ffd76a'); g.addColorStop(1, '#ff8a2a'); cut.grad = g; cut.gradH = fs; }
+      if (!cut.grad || cut.gradH !== fs || cut.gradCtx !== ctx) { const g = ctx.createLinearGradient(0, ty - fs * 0.8, 0, ty + fs * 0.1); g.addColorStop(0, '#fffbe8'); g.addColorStop(0.45, '#ffd76a'); g.addColorStop(1, '#ff8a2a'); cut.grad = g; cut.gradH = fs; cut.gradCtx = ctx; }
       ctx.lineWidth = fs * 0.16; ctx.strokeStyle = '#2a0703'; ctx.strokeText(cut.title, tx, ty);
       ctx.lineWidth = fs * 0.05; ctx.strokeStyle = '#fff2c8'; ctx.strokeText(cut.title, tx, ty);
       ctx.fillStyle = cut.grad; ctx.fillText(cut.title, tx, ty);
@@ -1390,7 +1391,8 @@ G.fx = (function () {
     }
   };
   const CA = { atlas: null, x: 0, y: 0, h: 2, face: null, anim: { state: 'walk', t: 0 }, flash: 1, filter: null, sx: 1, sy: 1, alpha: 1 };
-  api.drawNumbers = ctx => drawNumbersImpl(ctx);
+  api.drawNumbers = (ctx, dpr) => drawNumbersImpl(ctx, dpr);
+  api.hasReadableText = () => cut.on || bi.on || nums.some(n => n.on) || labels.some(l => l.on);
 
   /* screen overlays: hurt vignette, heartbeat, burst-ready glow, flashes, cut-in, boss intro */
   api.drawScreen = ctx => {

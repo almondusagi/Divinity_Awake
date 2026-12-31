@@ -615,7 +615,7 @@
       ctx.globalAlpha = 0.5; ctx.fillStyle = '#e8ffd8'; ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, TAU); ctx.fill();
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 8); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.12;
       ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, TAU); ctx.stroke(); ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.9; ctx.fillStyle = '#2a6a10'; ctx.font = 'bold 0.6px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('安全', s.x, s.y);
+      ctx.globalAlpha = 0.9; ctx.fillStyle = '#2a6a10'; ctx.font = 'bold 0.6px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; G.render.worldLabel(ctx, '安全', s.x, s.y);
     }
     // countdown ring
     if (!h.fired) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.strokeStyle = '#b04dff'; ctx.lineWidth = 0.22; ctx.beginPath(); ctx.arc(h.x, h.y, R0 + 0.3, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; }
