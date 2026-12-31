@@ -40,11 +40,20 @@ async function keyboard(page) {
   await page.waitForSelector('.home');
   await click('[data-tab=adv]');
   await key('ArrowRight');
-  assert.equal(await page.locator('.tab[aria-selected=true]').getAttribute('data-tab'), 'meta');
+  assert.equal(await page.locator('.home .tab[aria-selected=true]').getAttribute('data-tab'), 'relic');
+  await click('.growth-entry');
+  assert.equal(await page.locator('.growth-screen .tab[aria-selected=true]').getAttribute('data-tab'), 'meta');
+  await key('ArrowRight');
+  assert.equal(await page.locator('.growth-screen .tab[aria-selected=true]').getAttribute('data-tab'), 'const');
+  await key('ArrowLeft');
+  assert.equal(await page.locator('.growth-screen .tab[aria-selected=true]').getAttribute('data-tab'), 'meta');
   await click('[data-view=list]');
   await click('[data-star=crit_rate]');
   await page.waitForSelector('.st-lock');
   assert.equal(await page.locator('.st-buy').count(), 0);
+  await key('Escape');
+  await page.waitForSelector('.home');
+  assert.equal(await page.locator('.home .tab[aria-selected=true]').getAttribute('data-tab'), 'relic');
   await click('[data-tab=adv]');
   assert.equal(await page.evaluate(() => G.stages.isOpen('liyue')), false);
   await click('.sortie .primary');
@@ -398,6 +407,12 @@ async function portrait(page) {
   await frame.waitForFunction(() => !document.querySelector('.gust'));
   await tap('.sortie .primary');
   await frame.waitForFunction(() => G.run?.time > 0.3);
+  assert.ok(await frame.evaluate(() => {
+    const canvas = document.getElementById('game-hud');
+    return canvas.width === Math.round(G.view.w * Math.min(devicePixelRatio, 2)) &&
+      canvas.height === Math.round(G.view.h * Math.min(devicePixelRatio, 2)) &&
+      getComputedStyle(canvas).pointerEvents === 'none';
+  }));
   const client = await page.context().newCDPSession(page);
   const fire = (type, points) => client.send('Input.dispatchTouchEvent', {
     type, touchPoints: points.map(([x, y], id) => ({ x: 375 - y, y: x, id }))
@@ -481,12 +496,13 @@ async function constellation(page) {
   const getStars = () => page.evaluate(() => [G.progression.constellationLevel(), G.save.data.mora]);
   await page.evaluate(() => { G.save.data.mora = 5000; });
   await page.locator('.play').tap();
+  await page.locator('.growth-entry').tap();
   await page.locator('[data-tab=const]').tap();
-  await page.locator('.pg-compact [data-i="5"]').focus();
+  await page.locator('.growth-screen .pg-tall [data-i="5"]').focus();
   await page.keyboard.press('Space');
   assert.equal(await page.locator('.pg-cbuy').count(), 0);
   assert.match(await page.locator('.pg-cstate').innerText(), /先に C1/);
-  await page.locator('.pg-compact [data-i="0"]').tap();
+  await page.locator('.growth-screen .pg-tall [data-i="0"]').tap();
   assert.deepEqual(await getStars(), [0, 5000]);
   await page.locator('.pg-cbuy').dblclick();
   assert.deepEqual(await getStars(), [1, 4200]);

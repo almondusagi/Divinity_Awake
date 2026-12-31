@@ -1360,7 +1360,7 @@ G.progressionUI = (function () {
       G.audio.sfx('ui');
       const sc = container.closest('.tab-body'); if (sc) sc.scrollTop = 0;
     }));
-    view(metaView || (innerHeight <= 520 || innerWidth < 920 ? 'list' : 'map'));
+    view(metaView || (container.closest('.growth-screen') ? 'map' : (innerHeight <= 520 || innerWidth < 920 ? 'list' : 'map')));
     function select(k, useKeys) {
       sel = k;
       for (const item of root.querySelectorAll('[data-node],[data-star]')) {

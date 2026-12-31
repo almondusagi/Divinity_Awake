@@ -1,5 +1,5 @@
 /* hud.js — in-run heads-up display (owner: UI).
-   Canvas part (screen space, CSS px) is drawn by render.js via G.hud.draw(ctx) every frame:
+   Canvas HUD uses its own high-DPI layer, invoked by render.js every frame:
      XP bar + level badge, portrait + HP/shield, owned weapon row, big timer (+stage progress), Mora/kills with count-up,
      combo counter with hype milestones, skill/burst dials (desktop; on touch the #touch buttons get fed instead),
      boss bar (segmented, damage trail), off-screen arrows (chests/boss), low-HP vignette, FPS.
@@ -18,6 +18,24 @@ G.hud = (function () {
     'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
   document.body.append(probe);
   const layer = document.createElement('div'); layer.id = 'hudfx'; document.body.append(layer);
+  // The world intentionally drops to DPR 1 on mobile to preserve frame rate.
+  // Draw readable text/bars on a separate, transparent high-DPI plane.
+  const surface = document.createElement('canvas'); surface.id = 'game-hud';
+  surface.setAttribute('aria-hidden', 'true'); document.body.append(surface);
+  const hudCtx = surface.getContext('2d', { alpha: true });
+  let surfaceDpr = 0;
+  function drawOverlay(worldCtx) {
+    if (!hudCtx) { draw(worldCtx); return; }
+    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+    const w = Math.round(V.w * dpr), h = Math.round(V.h * dpr);
+    if (surface.width !== w || surface.height !== h || surfaceDpr !== dpr) {
+      surface.width = w; surface.height = h; surfaceDpr = dpr; lw = -1;
+    }
+    hudCtx.setTransform(1, 0, 0, 1, 0, 0);
+    hudCtx.clearRect(0, 0, w, h);
+    hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw(hudCtx);
+  }
 
   const safe = { l: 0, r: 0, t: 0, b: 0 };
   let k = 1, lw = -1, lh = -1, lt = null, F = {}, C = {}, L = {};
@@ -35,6 +53,9 @@ G.hud = (function () {
     const cs = getComputedStyle(probe);
     safe.t = parseFloat(cs.paddingTop) || 0; safe.r = parseFloat(cs.paddingRight) || 0;
     safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0;
+    // The portrait wrapper already positions the iframe inside the device safe
+    // area. Some mobile browsers still expose the outer insets to the iframe.
+    if (window.__MONDO_EMBED) safe.t = safe.r = safe.b = safe.l = 0;
   }
   function px(n) { return Math.max(9, Math.round(n)) + 'px '; }
   function layout(ctx) {
@@ -77,8 +98,9 @@ G.hud = (function () {
     L.bX = V.w - safe.r - Math.round(66 * k); L.bY = V.h - safe.b - Math.round(66 * k);
     L.sX = L.bX - Math.round(98 * k); L.sY = L.bY + Math.round(12 * k);
     // cached gradients
-    C.shade = ctx.createLinearGradient(0, 0, 0, Math.round(110 * k) + safe.t);
-    C.shade.addColorStop(0, 'rgba(4,10,20,.55)'); C.shade.addColorStop(1, 'rgba(4,10,20,0)');
+    L.shadeH = Math.round(70 * k) + safe.t;
+    C.shade = ctx.createLinearGradient(0, 0, 0, L.shadeH);
+    C.shade.addColorStop(0, 'rgba(4,10,20,.25)'); C.shade.addColorStop(1, 'rgba(4,10,20,0)');
     C.xp = ctx.createLinearGradient(0, 0, V.w, 0);
     C.xp.addColorStop(0, '#2fd6b0'); C.xp.addColorStop(0.6, '#8ff7e2'); C.xp.addColorStop(1, '#fff3c4');
     C.hp = ctx.createLinearGradient(L.barX, 0, L.barX + L.barW, 0);
@@ -244,7 +266,7 @@ G.hud = (function () {
     const hpF = p.maxHp > 0 ? U.clamp(p.hp / p.maxHp, 0, 1) : 0;
 
     // top shade for legibility
-    ctx.fillStyle = C.shade; ctx.fillRect(0, 0, V.w, Math.round(110 * k) + safe.t);
+    ctx.fillStyle = C.shade; ctx.fillRect(0, 0, V.w, L.shadeH);
 
     /* ===== XP bar ===== */
     const xpF = p.xpNeed > 0 ? U.clamp(p.xp / p.xpNeed, 0, 1) : 0;
@@ -267,7 +289,7 @@ G.hud = (function () {
       ctx.globalAlpha = A; ctx.fillStyle = '#ffd9d0'; ctx.fillText(lab, tx, ty + 1); ctx.restore();
     }
     const xh = L.xpH, xw = V.w;
-    ctx.fillStyle = 'rgba(6,12,24,.78)'; ctx.fillRect(0, 0, xw, xh + safe.t);
+    ctx.fillStyle = 'rgba(6,12,24,.68)'; ctx.fillRect(0, safe.t, xw, xh);
     const fw = xw * st.xp;
     ctx.fillStyle = C.xp; ctx.fillRect(0, safe.t, fw, xh);
     if (fw > 4 && !S.reducedFx) {
@@ -767,5 +789,5 @@ G.hud = (function () {
   G.bus.on('runEnd', () => { layer.replaceChildren(); st.denied = st.hint = null; });
   addEventListener('resize', () => { lw = -1; });
 
-  return { draw, layer, slotRect, pop };
+  return { draw: drawOverlay, layer, slotRect, pop };
 })();

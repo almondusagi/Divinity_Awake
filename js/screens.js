@@ -523,6 +523,54 @@ G.screens = (function () {
   }
 
   /* ============================== HOME ============================== */
+  // Growth is its own full-screen view. Keep the selected character/stage
+  // and the previous preparation tab unchanged when returning.
+  function growth(initialTab = 'meta') {
+    G.run && G.game.leave();
+    loadSel(); fixSel();
+    G.setScene('home'); G.ui.clearAll(); applyBodyFlags();
+    G.backdrop && G.backdrop.setMode('home');
+    bgm('home');
+    const ch = G.data.characters[selChar];
+    let active = initialTab === 'const' ? 'const' : 'meta';
+    const moraNum = el('b', null, U.fmtNum(G.save.data.mora));
+    const purse = el('div', { class: 'mora-pill' }, el('img', { src: icon('mora'), alt: '' }), moraNum);
+    const body = el('div', { class: 'tab-body scroll growth-content', id: 'growth-content', role: 'tabpanel' });
+    const back = round('‹', { back: true, title: '冒険の準備へ戻る', on: () => { home(); G.ui.root.querySelector('.growth-entry')?.focus(); } });
+    const top = el('div', { class: 'home-top growth-top' }, back,
+      el('img', { class: 'growth-portrait', src: icon(ch.portrait || selChar), alt: '' }),
+      el('h2', null, ch.name + 'の育成', el('small', null, 'GROWTH')),
+      el('div', { class: 'sp' }), purse);
+    const controls = [['meta', '星図'], ['const', '命ノ星座']].map(([key, label]) => {
+      const b = el('button', { class: 'tab', type: 'button', role: 'tab', id: 'growth-' + key, 'data-tab': key,
+        'aria-controls': body.id, 'aria-selected': 'false' }, label);
+      b.addEventListener('click', () => {
+        if (key !== active) { sfx('ui'); active = key; display(); }
+      });
+      return hoverable(b);
+    });
+    const tabs = el('div', { class: 'tabs growth-tabs', role: 'tablist', 'aria-label': 'キャラクター育成' }, controls);
+    const scr = el('div', { class: 'growth-screen', 'data-nav': '' }, top, panel('growth-panel', tabs, body));
+    function display() {
+      controls.forEach(t => {
+        const on = t.dataset.tab === active;
+        t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on));
+      });
+      body.setAttribute('aria-labelledby', 'growth-' + active);
+      renderTab(body, active);
+      moraNum.textContent = U.fmtNum(G.save.data.mora);
+    }
+    // Attach before rendering so sizing and scroll helpers can see the full view.
+    G.ui.show(scr); display();
+    if (!G.input.touchMode) controls.find(t => t.dataset.tab === active)?.focus({ preventScroll: true });
+    const my = ++moraWatch;
+    function watch() {
+      if (my !== moraWatch || !scr.isConnected) return;
+      const n = U.fmtNum(G.save.data.mora); if (moraNum.textContent !== n) moraNum.textContent = n;
+      setTimeout(watch, 200);
+    }
+    watch();
+  }
   function home(fromTitle) {
     G.run && G.game.leave();
     G.setScene('home'); G.ui.clearAll(); applyBodyFlags();
@@ -538,12 +586,16 @@ G.screens = (function () {
     const elInfo = G.EL[ch.element] || G.EL.pyro;
 
     // top bar
+    const growthBadge = el('span', { class: 'growth-badge', 'aria-hidden': 'true' });
+    const growthEntry = btn('育成へ', { cls: 'glass growth-entry', icon: '✦', on: () => growth('meta') });
+    growthEntry.setAttribute('aria-label', ch.name + 'の育成へ');
+    growthEntry.append(growthBadge);
     const moraNum = el('b', null, U.fmtNum(S.mora));
     const moraPill = el('div', { class: 'mora-pill' }, el('img', { src: icon('mora'), alt: '' }), moraNum);
     const top = el('div', { class: 'home-top enter', style: '--d:.05s' },
       round('‹', { back: true, title: 'タイトルへ', on: () => title({ quick: true }) }),
       el('h2', null, '冒険の準備', el('small', null, 'PREPARE')),
-      el('div', { class: 'sp' }), moraPill);
+      el('div', { class: 'sp' }), growthEntry, moraPill);
 
     // roster
     const roster = el('div', { class: 'roster' }, (G.data.roster || ['amber']).map((id, i) => {
@@ -579,7 +631,7 @@ G.screens = (function () {
         sortieSub()));
 
     // tabbed panel
-    const TABS = [['adv', '冒険'], ['meta', '育成'], ['const', '命ノ星座'], ['relic', '聖遺物'], ['book', 'スキルブック'], ['rec', '記録']];
+    const TABS = [['adv', '冒険'], ['relic', '聖遺物'], ['book', 'スキルブック'], ['rec', '記録']];
     const body = el('div', { class: 'tab-body scroll', id: 'home-content', role: 'tabpanel', 'aria-labelledby': 'tab-' + homeTab });
     const glow = el('i', { class: 'tab-glow', 'aria-hidden': 'true' });
     const badges = {};
@@ -602,6 +654,7 @@ G.screens = (function () {
       else if (x + w > edge) tabs.scrollLeft = x + w + 4 - tabs.clientWidth;
     }
     function goTab(k) {
+      if (k === 'meta' || k === 'const') { growth(k); return; }
       if (homeTab === k) return; sfx('ui'); homeTab = k;
       tabBtns.forEach(t => { t.classList.toggle('on', t.dataset.tab === k); t.setAttribute('aria-selected', String(t.dataset.tab === k)); });
       body.setAttribute('aria-labelledby', 'tab-' + k); pointAtTab();
@@ -611,8 +664,9 @@ G.screens = (function () {
     function refreshBadges() {
       const ms = metaState(), cs = consState(), nNew = G.skillbook ? G.skillbook.newCount() : 0;
       const set = (k, txt, cls) => { const b = badges[k]; if (!b) return; const was = b.textContent; b.textContent = txt || ''; b.className = 'tab-bdg' + (txt ? ' on ' + (cls || '') : ''); if (txt && txt !== was) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } };
-      set('meta', ms.can.length ? String(ms.can.length) : '', 'gold');
-      set('const', cs && cs.can ? '!' : '', 'gold');
+      const available = ms.can.length + (cs && cs.can ? 1 : 0);
+      growthBadge.textContent = available ? String(available) : '';
+      growthBadge.hidden = !available;
       const unopened = G.save.data.relics.unopened;
       set('relic', unopened ? String(unopened) : '', 'gold');
       set('book', nNew ? 'NEW' : '', 'new');
@@ -1419,6 +1473,7 @@ G.screens = (function () {
     } });
     const returnHome = tab => {
       if (G.run !== R || busy) return;
+      if (tab === 'meta' || tab === 'const') { growth(tab); return; }
       if (tab) homeTab = tab;
       home();
     };
