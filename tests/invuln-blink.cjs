@@ -1,0 +1,20 @@
+'use strict';
+const assert=require('node:assert/strict'),{chromium}=require('playwright'),path=require('node:path'),{pathToFileURL}=require('node:url');
+(async()=>{const b=await chromium.launch({executablePath:process.env.DA_CHROME||undefined,args:['--no-sandbox']});
+try {
+const p=await b.newPage({viewport:{width:844,height:390},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:'ja-JP'});
+const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route(/^https?:/,r=>r.fulfill({contentType:'text/css',body:''}));await p.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);await p.waitForSelector('.play');
+await p.evaluate(()=>{G.startRun('amber','mondstadt');G.debug.speed=0;G.debug.spawnStop(true);G.run.enemies.length=0;G.run.pickups.length=0;G.save.data.settings.reducedFx=false;window.readAlpha=()=>{const ctx=G.view.ctx,original=G.render.drawActor;let value=null;G.render.drawActor=(ctx,a)=>{if(a.atlas==='amber')value=a.alpha;return original(ctx,a)};try{G.player.draw(ctx);return value}finally{G.render.drawActor=original}};G.progression.addXp(G.run,G.run.player.xpNeed);G.game.step(1/60)});
+await p.waitForSelector('.pg-lvup .pg-cards.ready');await p.locator('.pg-lvup [data-pick]').first().tap();await p.waitForFunction(()=>!G.game.isPaused());
+const samples=await p.evaluate(()=>{const R=G.run,values=[];for(let i=0;i<=61;i++){values.push({left:R.player.invuln,alpha:readAlpha()});G.game.step(1/60)}return values});
+assert(samples[0].left>=.999);assert(samples.slice(0,59).some(x=>x.alpha<.5));assert(samples.slice(0,59).some(x=>x.alpha>.95));assert.equal(samples[61].alpha,1);
+const edges=samples.slice(0,60).flatMap((x,i)=>i&&((x.alpha<.7)!==(samples[i-1].alpha<.7))?[i]:[]);
+assert(edges.length>=4,'at least four opacity changes');const gaps=edges.slice(1).map((v,i)=>v-edges[i]);assert(gaps.at(-1)<gaps[0],'later blink intervals shrink');console.log('PASS reward blink accelerates',edges,gaps,'and ends at invulnerability expiry');
+const d=await p.evaluate(()=>{const R=G.run;R.player.hp=R.player.maxHp;R.player.invuln=0;G.player.hurt(R,10,{kind:'test'});const a=[];for(let i=0;i<29;i++){a.push(readAlpha());G.game.step(1/60)};G.bus.emit('burst');const q=[];for(let i=0;i<122;i++){q.push(readAlpha());G.game.step(1/60)};R.player.invuln=0;R.stats.revival=true;R.player.revived=false;R.player.hp=1;G.player.hurt(R,100000,{kind:'test'});return {hurt:a,burst:q,revive:R.player.invuln,reviveAlpha:readAlpha()}});
+assert(d.hurt.some(x=>x<.5)&&d.hurt.some(x=>x>.95));assert.equal(d.hurt.at(-1),1);assert(d.burst.some(x=>x<.5)&&d.burst.some(x=>x>.95));assert.equal(d.burst.at(-1),1);assert.equal(d.revive,3);assert(d.reviveAlpha<.5);console.log('PASS damage, burst and revival use the same visual protection');
+const reduce=await p.evaluate(()=>{G.save.data.settings.reducedFx=true;const a=readAlpha();for(let i=0;i<30;i++)G.game.step(1/60);return [a,readAlpha()]});assert.equal(reduce[0],reduce[1]);assert(reduce[0]>0&&reduce[0]<1);console.log('PASS reduced effects keeps a steady visible indication');
+await p.evaluate(()=>{G.save.data.settings.reducedFx=false;G.player.protect(G.run,4);G.game.pause('menu')});
+const paused=await p.evaluate(()=>{const R=G.run,a=readAlpha();for(let i=0;i<60;i++)G.game.step(1/60);const v=[a,readAlpha(),R.player.invuln];G.game.resume('menu');return v});assert.equal(paused[0],paused[1]);assert.equal(paused[2],4);
+await p.emulateMedia({reducedMotion:'reduce'});const os=await p.evaluate(()=>{const a=readAlpha();for(let i=0;i<30;i++)G.game.step(1/60);return [a,readAlpha()]});assert.equal(os[0],os[1]);assert(os[0]<1&&os[0]>0);console.log('PASS paused phase and system reduced-motion preference');
+assert.deepEqual(errors,[]);
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

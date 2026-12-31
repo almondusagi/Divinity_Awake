@@ -6,9 +6,30 @@ G.player = (function () {
   /* rules v6: every character is invulnerable for BURST_GUARD seconds after casting the elemental burst.
      Hooked on the shared 'burst' bus event (emitted by G.weapons.tryBurst before the kit's burst) → works for any kit. */
   const BURST_GUARD = 2;
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  // Keep the original duration of each finite protection window. An extension
+  // starts a new visual countdown; a shorter protection never truncates it.
+  function protect(R, seconds) {
+    const p = R.player;
+    if (seconds > (p.invuln || 0)) {
+      p.invuln = seconds; p.invulnSpan = seconds;
+    }
+  }
+  function invulnOpacity(R, reduced) {
+    const p = R.player, left = p.invuln;
+    if (!(left > 0) || R.over || R.bossDefeated || p.hp <= 0) return 1;
+    if (reduced) return 0.78;
+    const span = Math.max(p.invulnSpan || left, left);
+    const elapsed = Math.max(0, span - left);
+    // Integrate a linearly increasing blink rate, so there are no phase jumps.
+    // Local sprite opacity only; no full-screen strobe, never above 3 cycles/s.
+    const start = span < 0.6 ? 2.1 : 1.5, end = 2.95;
+    const cycles = elapsed * (start + (end - start) * 0.5 * elapsed / span);
+    return cycles % 1 < 0.5 ? 0.26 : 1;
+  }
   G.bus.on('burst', () => {
     const R = G.run, p = R && R.player; if (!p || R.over) return;
-    p.burstGuard = BURST_GUARD; p.invuln = Math.max(p.invuln || 0, BURST_GUARD);
+    p.burstGuard = BURST_GUARD; protect(R, BURST_GUARD);
   });
   function init(R) {
     const ch = R.char;
@@ -16,7 +37,7 @@ G.player = (function () {
       x: 0, y: 0, vx: 0, vy: 0, face: { x: 0, y: 1 }, aim: { x: 0, y: 1 },
       hp: ch.hp, maxHp: ch.hp, shield: 0, shieldMax: 0, shieldTime: 0,
       energy: 0, level: 1, xp: 0, xpNeed: G.data.xpNeed(1),
-      invuln: 0, rewardGuard: 0, flash: 0, anim: { state: 'idle', t: 0, lock: 0 },
+      invuln: 0, invulnSpan: 0, rewardGuard: 0, flash: 0, anim: { state: 'idle', t: 0, lock: 0 },
       skillCd: 0, burstCd: 0, revived: false, moving: false, hurtTimer: 0,
       r: 0.38, h: 2.25,
     };
@@ -63,7 +84,8 @@ G.player = (function () {
     p.anim.t += dt;
     if (p.anim.lock > 0) p.anim.lock -= dt;
     else { const st = moving ? 'walk' : 'idle'; if (p.anim.state !== st) { p.anim.state = st; p.anim.t = 0; } }
-    if (p.invuln > 0) p.invuln -= dt;
+    if (p.invuln > 0) p.invuln = p.invuln > dt + 1e-8 ? p.invuln - dt : 0;
+    if (!p.invuln) p.invulnSpan = 0;
     if (p.rewardGuard > 0) p.rewardGuard = Math.max(0, p.rewardGuard - dt);
     if (p.burstGuard > 0) p.burstGuard -= dt;
     if (p.flash > 0) p.flash -= dt * 6;
@@ -100,7 +122,7 @@ G.player = (function () {
     dmg *= (1 - (S.dmgReduction || 0));
     if (p.shield > 0) { const a = Math.min(p.shield, dmg); p.shield -= a; dmg -= a; G.fx.shieldHit && G.fx.shieldHit(p.x, p.y); }
     dmg = Math.round(dmg);
-    p.invuln = 0.45; p.flash = 1;
+    protect(R, 0.45); p.flash = 1;
     if (dmg > 0) {
       p.hp -= dmg; p.hurtTimer = 0.4;
       G.fx.number(p.x, p.y - 1.8, dmg, { color: '#ff4d4d', size: 0.9, player: true });
@@ -109,7 +131,7 @@ G.player = (function () {
       G.audio.sfx('hurt');
       G.bus.emit('playerHurt', { amount: dmg, src });
       if (p.hp <= 0) {
-        if (S.revival && !p.revived) { p.revived = true; p.hp = Math.round(p.maxHp * 0.5); p.invuln = 3; G.bus.emit('revive'); }
+        if (S.revival && !p.revived) { p.revived = true; p.hp = Math.round(p.maxHp * 0.5); protect(R, 3); G.bus.emit('revive'); }
         else { p.hp = 0; }
       }
     }
@@ -181,8 +203,8 @@ G.player = (function () {
       if (!reduced && vis.emberT <= 0) { vis.emberT = full ? 0.06 : 0.22; fx.mote && fx.mote(p.x + (Math.random() - 0.5) * 0.9, p.y - Math.random() * 1.6, full ? el.light : el.color); }
       if (full && !reduced) { vis.sparkT -= dt; if (vis.sparkT <= 0) { vis.sparkT = 0.35; fx.sparkle && fx.sparkle(p.x, p.y - 1.2, '#ffe6a8', 1, 0.8); } }
     }
-    // blink while invulnerable
-    const blink = p.invuln > 0 && p.hurtTimer > 0 && (Math.floor(t * 20) & 1);
+    const steadyProtection = reduced || motionPreference.matches;
+    const opacity = invulnOpacity(R, steadyProtection);
     const face = p.anim.lock > 0 ? p.aim : p.face;
     // squash & stretch while walking
     const spd = Math.hypot(p.vx, p.vy), stepF = 9 + spd * 0.9;
@@ -208,11 +230,11 @@ G.player = (function () {
     };
     orb(false);
     vis.lean = lean;
-    vis.body = { atlas: R.char.atlas || 'amber', x: p.x, y: p.y, h: p.h, face, anim: p.anim, flash: p.flash, alpha: blink ? 0.68 : 1, sx: 1 - bob * 0.5 + sq * 0.8, sy: 1 + bob - sq };
+    vis.body = { atlas: R.char.atlas || 'amber', x: p.x, y: p.y, h: p.h, face, anim: p.anim, flash: p.flash * opacity, alpha: opacity, sx: 1 - bob * 0.5 + sq * 0.8, sy: 1 + bob - sq };
     drawBody(ctx, vis.body, lean);
     orb(true);
     if (p.burstGuard > 0) drawGuard(ctx, p, el, t);
-    else if (p.rewardGuard > 0) {
+    else if (steadyProtection && p.rewardGuard > 0) {
       // A modest cyan halo at the feet communicates the brief protection
       // without confusing it with a shield or the longer burst bubble.
       ctx.save(); ctx.globalAlpha = 0.25 + 0.6 * U.clamp(p.rewardGuard, 0, 1);
@@ -263,10 +285,10 @@ G.player = (function () {
     if (p.shield > 0) { ctx.fillStyle = '#ffd24a'; ctx.fillRect(p.x - w / 2 + 0.02, p.y + 0.24, (w - 0.04) * Math.min(1, p.shield / p.maxHp), 0.04); }
   }
 
-  /** burst invulnerability bubble: pops in, shimmering hex ring + orbiting sparks, blinks during the last 0.6 s */
+  /** burst invulnerability bubble: pops in, shimmering hex ring + orbiting sparks, fades during the last 0.6 s */
   function drawGuard(ctx, p, el, t) {
     const gd = p.burstGuard, k = U.clamp((BURST_GUARD - gd) / 0.15, 0, 1), pop = 1 + (1 - k) * 0.5;
-    const a = gd < 0.6 ? (Math.floor(t * 14) & 1 ? 0.3 : 0.95) : 1;
+    const a = gd < 0.6 ? 0.35 + 0.65 * gd / 0.6 : 1;
     const cx = p.x, cy = p.y - 1.0, rx = 1.0 * pop, ry = 1.3 * pop;
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.45 * a; ctx.drawImage(G.assets.glow(el.light || '#fff3c4', 64), cx - rx * 1.4, cy - ry * 1.3, rx * 2.8, ry * 2.6);
@@ -281,5 +303,5 @@ G.player = (function () {
     ctx.restore();
   }
 
-  return { init, update, refreshStats, pose, hurt, heal, addEnergy, addShield, draw, drawFocus };
+  return { init, update, refreshStats, pose, hurt, heal, addEnergy, addShield, protect, draw, drawFocus };
 })();
