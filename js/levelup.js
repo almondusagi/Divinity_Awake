@@ -136,6 +136,9 @@ G.progressionUI = (function () {
 @keyframes pgPip{from{transform:rotate(45deg) scale(1)}to{transform:rotate(45deg) scale(1.35);box-shadow:0 0 8px #fff}}
 .pg-desc{font-size:clamp(11.5px,2.3vh,14.5px);line-height:1.4;color:#e8f1ef;font-weight:700}
 .pg-desc b{color:#ffe07a;font-weight:900}
+.skill-effect-total{color:#bedcda;font-weight:700;font-size:.93em;line-height:1.35;overflow-wrap:anywhere}
+.pg-desc .skill-effect-total b{color:#a8f8d3}
+.pg-desc{max-width:100%;overflow-wrap:anywhere}
 .pg-hint{margin-top:auto;font-size:clamp(10px,1.9vh,12px);font-weight:800;color:#ffd98a;background:#ffb3471f;border:1px dashed #ffb34788;border-radius:8px;padding:2px 7px;line-height:1.35}
 .pg-hw{display:inline-block}
 .pg-hint.have{color:#fff;background:#ffb34755;border-style:solid;animation:pgPulse .8s ease-in-out infinite alternate}
@@ -803,7 +806,7 @@ G.progressionUI = (function () {
     const hintHtml = hint ? `<div class="pg-hint${hint.have ? ' have' : ''}">${hint.text.replace(/^(条件を満たすと)(.+)$/, '<span class="pg-hw">$1</span><span class="pg-hw">$2</span>')}</div>` : '';
     const catTxt = up.cat === 'char' && up.char && G.data.characters[up.char] ? G.data.characters[up.char].name + '専用' : (CAT[up.cat] || '');
     return `<div class="pg-top"><span class="pg-cat">${catTxt}</span>${flag}${art(key)}${o.num ? `<span class="pg-key${evb ? ' up' : ''}">${o.num}</span>` : ''}${evb}</div>
-      <div class="pg-body">${stars(r)}<div class="pg-name">${up.name}</div>${pips}<div class="pg-desc">${nl(up.desc ? up.desc(Math.max(1, lv)) : '')}</div>${hintHtml}</div>`;
+      <div class="pg-body">${stars(r)}<div class="pg-name">${up.name}</div>${pips}<div class="pg-desc">${nl(o.effect ? G.skillPreview.format(o.effect) : G.skillPreview.gain(R, key, Math.max(1, lv)))}</div>${hintHtml}</div>`;
   }
   /** owner 2026-09-29: every card has the same size — shrink the text (not the card) when it doesn't fit */
   function fitCard(card) {
@@ -852,11 +855,11 @@ G.progressionUI = (function () {
   }
 
   /* 拡大ビューア (js/inspect.js): a small magnifier on the card + long-press / right-click. The tap itself still picks. */
-  function cardZoom(card, R, keys, i, levelOf, guard) {
+  function cardZoom(card, R, keys, i, levelOf, guard, effectOf) {
     const I = G.inspect; if (!I) return;
     const artOf = j => { const c = card.parentNode && card.parentNode.children[j]; return c ? c.querySelector('.pg-art') || c : null; };
     const zoom = () => { if (guard && !guard()) return; I.open({ index: i, from: card.querySelector('.pg-art') || card,
-      list: keys.map((k, j) => () => I.skill(k, { mode: 'card', R, next: levelOf(k), from: j === i ? card.querySelector('.pg-art') : artOf(j) })) }); };
+      list: keys.map((k, j) => () => I.skill(k, { mode: 'card', R, next: levelOf(k, j), effect: effectOf && effectOf(k, j), from: j === i ? card.querySelector('.pg-art') : artOf(j) })) }); };
     const top = card.querySelector('.pg-top') || card;
     I.lens(top, zoom, card.querySelector('.pg-evob') ? 'up' : '');
     I.bindHold(card, zoom);
@@ -1081,10 +1084,10 @@ G.progressionUI = (function () {
     const slots = got.map((g, i) => {
       const s = document.createElement('div'); s.className = 'pg-slot'; s.style.setProperty('--rc', g.evo ? '#ffc34a' : RC[g.rarity || 3]);
       s.innerHTML = '<div class="pg-pillar"></div><div class="pg-spin"><div class="pg-spinwin"></div><b>？</b></div>';
-      const c = g.choice ? choiceCard() : makeCard(R, g.key, { level: Math.max(1, g.level), isNew: g.isNew, result: true, tag: 'div' });
+      const c = g.choice ? choiceCard() : makeCard(R, g.key, { level: Math.max(1, g.level), isNew: g.isNew, result: true, tag: 'div', effect: g.effect });
       s.append(c); reveal.append(s); return s;
     });
-    const resultZoom = (card, i) => { const shown = got.filter(x => !x.choice); cardZoom(card, R, shown.map(x => x.key), shown.indexOf(got[i]), k => Math.max(1, (got.find(x => x.key === k) || {}).level || R.levels[k] || 1)); };
+    const resultZoom = (card, i) => { const shown = got.filter(x => !x.choice); cardZoom(card, R, shown.map(x => x.key), shown.indexOf(got[i]), (k,j) => Math.max(1, shown[j].level || R.levels[k] || 1), null, (k,j) => shown[j].effect); };
     slots.forEach((s, i) => { if (!got[i].choice) resultZoom(s.querySelector('.pg-card'), i); });
     reveal.style.display = 'none';
     function emitEvo(g) { if (g.evo && !g.emitted) { g.emitted = true; G.bus.emit('evolution', { key: g.key }); } }
@@ -1143,8 +1146,8 @@ G.progressionUI = (function () {
           else { panel.classList.add('out'); at(320, () => panel.remove()); }
           const old = slot.querySelector('.pg-card'); if (old) old.remove();
           slot.style.setProperty('--rc', RC[fx]);
-          const nc = makeCard(R, key, { level: Math.max(1, g.level), isNew: g.isNew, result: true, tag: 'div' }); slot.append(nc);
-          if (G.inspect) cardZoom(nc, R, [key], 0, () => Math.max(1, g.level || R.levels[key] || 1));
+          const nc = makeCard(R, key, { level: Math.max(1, g.level), isNew: g.isNew, result: true, tag: 'div', effect: g.effect }); slot.append(nc);
+          if (G.inspect) cardZoom(nc, R, [key], 0, () => Math.max(1, g.level || R.levels[key] || 1), null, () => g.effect);
           slot.classList.remove('instant', 'show'); void slot.offsetWidth; slot.classList.add(reduced() ? 'instant' : 'show');
           G.audio.sfx('chestReveal', { rarity: fx });
           at(40, () => { const q = slot.getBoundingClientRect(); sparks(ov, q.left + q.width / 2, q.top + q.height * 0.3, fx >= 4 ? 30 : 16, RC[fx], 200); });

@@ -344,7 +344,7 @@
   }
   function castSkill(R) {
     const Ws = R.wstate, p = R.player, S = R.stats;
-    const fx = p.face.x, fy = p.face.y, L = st(R, 'ngWall', 5.6) * Math.sqrt(S.areaMul || 1);
+    const fx = p.face.x, fy = p.face.y, L = wallLength(R);
     let ux = -fy, uy = fx; if (ux < -1e-3 || (Math.abs(ux) <= 1e-3 && uy < 0)) { ux = -ux; uy = -uy; }
     if (Ws.ngWallB && !Ws.ngWallB.broke) shatter(R, Ws.ngWallB); // one screen at a time (like in Genshin)
     const b = G.barrier.add(R, { x: p.x + fx * 2.3, y: p.y + fy * 2.3, ux, uy, half: L / 2, th: 0.34, until: R.time + WALL_LIFE, slow: 0.35,
@@ -414,10 +414,15 @@
   }
 
   /* ============================ BURST: 天権崩玉 ============================ */
+  function burstValues(R) {
+    const lv = st(R, 'ngBurstLv', 0);
+    return { lv, volleys: 1 + (lv >= 2 ? 1 : 0) + (lv >= 4 ? 1 : 0),
+      sizeK: 1 + 0.18 * ((lv >= 1 ? 1 : 0) + (lv >= 3 ? 1 : 0)),
+      n: gemCount(R), mul: gemMul(R) * 10 * st(R, 'ngBurstK', 1) * (1 + (R.stats.burstBonus || 0)), blast: lv >= 5 };
+  }
+  function wallLength(R) { return st(R, 'ngWall', 5.6) * Math.sqrt(R.stats.areaMul || 1); }
   function castBurst(R) {
-    const p = R.player, S = R.stats, lv = st(R, 'ngBurstLv', 0);
-    const volleys = 1 + (lv >= 2 ? 1 : 0) + (lv >= 4 ? 1 : 0), sizeK = 1 + 0.18 * ((lv >= 1 ? 1 : 0) + (lv >= 3 ? 1 : 0));
-    const n = gemCount(R), mul = gemMul(R) * 10 * st(R, 'ngBurstK', 1) * (1 + (S.burstBonus || 0));
+    const p = R.player, {lv, volleys, sizeK, n, mul} = burstValues(R);
     spr();
     G.player.pose(R, 'burst', 0.6, p.face);
     G.fx.zoomPunch && G.fx.zoomPunch(0.08); G.fx.flash && G.fx.flash(GOL, 0.35);
@@ -511,5 +516,5 @@
     skillCd(R) { return skillCdBase(R); },
     burst(R) { castBurst(R); },
   };
-  G.ningguang = { gemCount, gemMul, volleyInterval, active: () => ACT.length, pool: () => POOL.length, list: () => ACT };
+  G.ningguang = { gemCount, gemMul, volleyInterval, skillMul, wallLength, burstValues, active: () => ACT.length, pool: () => POOL.length, list: () => ACT };
 })();

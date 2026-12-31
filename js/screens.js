@@ -1342,14 +1342,14 @@ G.screens = (function () {
         el('div', { class: 'sk-tt' }, el('small', null, who), el('b', null, up.name || key)),
         el('span', { class: 'sk-lv' + (lv >= max || isEvo || bless ? ' max' : '') }, lvTxt)));
     if (!isEvo && !bless && max > 1) box.append(el('div', { class: 'sk-pips' }, Array.from({ length: max }, (_, i) => el('i', { class: i < lv ? 'on' : '' }))));
-    box.append(el('div', { class: 'sk-sec' }, el('h5', null, 'いまの効果'), html(up.desc ? up.desc(Math.max(1, lv)) : up.short)));
+    box.append(el('div', { class: 'sk-sec' }, el('h5', null, 'いまの効果'), html(G.skillPreview.current(R,key,Math.max(1,lv)))));
     if (!isEvo && !bless) {
-      if (lv < max) box.append(el('div', { class: 'sk-sec nx' }, el('h5', null, '次のLv.' + (lv + 1)), html(up.desc ? up.desc(lv + 1) : '')));
+      if (lv < max) box.append(el('div', { class: 'sk-sec nx' }, el('h5', null, '次のLv.' + (lv + 1)), html(G.skillPreview.gain(R,key,lv+1))));
       else box.append(el('div', { class: 'sk-sec mx' }, el('h5', null, 'MAX！'), el('div', { class: 'sk-fx' }, 'これ以上は強くならないよ')));
     }
     if (evoKey && G.upgrades[evoKey]) {
       const eu = G.upgrades[evoKey];
-      box.append(el('div', { class: 'sk-sec ev' }, el('h5', null, '★ 進化済み「' + eu.name + '」'), html(eu.desc ? eu.desc(1) : eu.short)));
+      box.append(el('div', { class: 'sk-sec ev' }, el('h5', null, '★ 進化済み「' + eu.name + '」'), html(G.skillPreview.current(R,evoKey,1))));
     } else if (!isEvo && !bless && G.skillbook) {
       const evs = G.skillbook.evosOf(key, R.charId).filter(e => !R.evolved[e.key]);
       if (evs.length) box.append(el('div', { class: 'sk-evos' }, evs.map(e => el('div', { class: 'sk-evo' + (G.skillbook.has(e.key) ? ' known' : '') }, el('i', null, '✦'), G.skillbook.evoText(e.key)))));
@@ -1512,7 +1512,7 @@ G.screens = (function () {
     if (G.inspect && dmgInfo.length) dmgList.forEach((row, i) => G.inspect.bindTap(row, () => G.inspect.open({ index: i, from: row.querySelector('img'),
       list: dmgInfo.map((x, j) => () => {
         const I = G.inspect, lv = x.up && R.levels ? (R.levels[x.k] || 0) : 0;
-        const fx = x.up && x.up.desc ? I.sec(x.up.cat === 'evo' || x.up.cat === 'bless' ? '効果' : 'Lv.' + Math.max(1, lv) + ' の効果', I.nl(x.up.desc(Math.max(1, lv)))) : '';
+        const fx = x.up && x.up.desc ? I.sec(x.up.cat === 'evo' || x.up.cat === 'bless' ? '効果' : 'Lv.' + Math.max(1, lv) + ' の効果', I.nl(G.skillPreview.current(R,x.k,Math.max(1,lv)))) : '';
         return { img: icon(x.ic), title: x.name, sub: 'ダメージ内訳　' + (j + 1) + '位', lv: U.fmtNum(x.v) + ' ダメージ', color: x.col, from: dmgList[j] && dmgList[j].querySelector('img'),
           body: I.sec('', 'この冒険のダメージの <b>' + Math.round(x.v / totalD * 100) + '%</b>（上位' + dmgInfo.length + 'つの中で）') + fx };
       }) })));

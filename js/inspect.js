@@ -57,19 +57,21 @@ G.inspect = (function () {
         body: sec('', cat === 'evo' ? '進化条件：？？？<br><small>一度 進化すると わかる！</small>' : '？？？<br><small>冒険で手に入れると 登録されるよ</small>', 'lk') };
     }
     const sub = (o.sub || who) + (up.rarity ? ' ' + starsHtml(up.rarity) : '');
-    const desc = lv => up.desc ? nl(up.desc(Math.max(1, lv))) : nl(up.short || '');
+    const desc = lv => nl(G.skillPreview.gain(R,key,Math.max(1,lv),{charId:o.charId}));
+    const total = lv => nl(G.skillPreview.current(R,key,Math.max(1,lv),{charId:o.charId}));
+    const effect = lv => o.effect ? nl(G.skillPreview.format(o.effect)) : desc(lv);
     let lvTxt = '', maxed = false, body = '';
     if (cat === 'evo') {
       lvTxt = o.mode === 'book' ? '進化' : '進化済み'; maxed = true;
-      body = sec('効果', desc(1)) + sec('進化条件', matsHtml(key, o.mode === 'run' ? R : null) + '<small>すべてMAXにすると 宝箱から進化</small>', 'ev');
+      body = sec('効果', o.mode==='run'?total(1):effect(1)) + sec('進化条件', matsHtml(key, o.mode === 'run' ? R : null) + '<small>すべてMAXにすると 宝箱から進化</small>', 'ev');
     } else if (cat === 'bless') {
       lvTxt = '★5 天啓'; maxed = true;
-      body = sec('効果', desc(1));
+      body = sec('効果', o.mode==='run'?total(1):effect(1));
     } else if (o.mode === 'card') {
       const nx = o.next || 1, was = nx - 1;
       lvTxt = key[0] === '_' ? '' : was <= 0 ? 'NEW!' : 'Lv.' + was + ' → ' + nx + (nx >= max ? ' MAX' : ''); maxed = nx >= max;
-      body = sec(key[0] === '_' ? '効果' : 'Lv.' + nx + ' の効果', desc(nx));
-      if (key[0] !== '_' && nx < max) body += sec('MAX（Lv.' + max + '）', desc(max), 'dim');
+      body = sec(key[0] === '_' ? '効果' : 'Lv.' + nx + ' の獲得効果', effect(nx));
+      if (key[0] !== '_' && nx < max) body += sec('MAX（Lv.' + max + '）の合計', total(max), 'dim');
       if (R && key[0] !== '_') {
         const ev = G.upgradeHelpers && G.upgradeHelpers.evoAfterPick ? G.upgradeHelpers.evoAfterPick(R, key) : null;
         if (ev && ev.unlock) body += `<div class="insp-evos"><div class="insp-evo known"><i>★</i>進化解放！ →「${esc(ev.evo)}」</div></div>`;
@@ -78,16 +80,17 @@ G.inspect = (function () {
     } else if (o.mode === 'run' && R) {
       const lv = Math.min(max, R.levels[key] || 0); maxed = lv >= max;
       lvTxt = maxed ? 'Lv.' + lv + ' MAX' : 'Lv.' + lv + ' / MAX ' + max;
-      body = sec('いまの効果', desc(lv));
+      body = sec('いまの効果', total(lv));
       body += lv < max ? sec('次のLv.' + (lv + 1), desc(lv + 1), 'nx') : sec('MAX！', 'これ以上は強くならないよ', 'mx');
-      if (o.evoKey && G.upgrades[o.evoKey]) { const eu = G.upgrades[o.evoKey]; body += sec('★ 進化済み「' + esc(eu.name) + '」', nl(eu.desc ? eu.desc(1) : eu.short), 'ev'); }
+      if (o.evoKey && G.upgrades[o.evoKey]) { const eu = G.upgrades[o.evoKey]; body += sec('★ 進化済み「' + esc(eu.name) + '」', nl(G.skillPreview.current(R,o.evoKey,1)), 'ev'); }
       else body += evoLinesHtml(key, R.charId, R);
     } else {   // book
       lvTxt = max > 1 ? '最大 Lv.' + max : '1回だけ';
-      body = (up.short ? `<div class="insp-short">${esc(up.short)}</div>` : '') + sec(max > 1 ? 'Lv.1 の効果' : '効果', desc(1));
-      if (max > 1) body += sec('MAX（Lv.' + max + '）', desc(max), 'dim');
+      body = (up.short ? `<div class="insp-short">${esc(up.short)}</div>` : '') + sec(max > 1 ? 'Lv.1 の獲得効果' : '効果', desc(1));
+      if (max > 1) body += sec('MAX（Lv.' + max + '）の合計', total(max), 'dim');
       body += evoLinesHtml(key, up.char || o.charId);
     }
+    if (key[0] !== '_') body += '<small class="insp-skill-note">威力は攻撃力比（敵の防御・会心・元素反応前）。合計値は表示時の育成・装備・効果を反映。</small>';
     return { html: artHtml(o.evoKey || key), title: up.name || key, sub, lv: lvTxt, lvMax: maxed, body, color, from: o.from };
   }
 

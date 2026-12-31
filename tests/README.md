@@ -16,3 +16,12 @@ VISUAL_CAPTURE=1 VISUAL_DIR=/tmp/divinity-ui-review node tests/growth-visual.cjs
 - 新しい演出は開始・中間・終了のフレームも目視する。機能だけでなく見た目に問題があれば、修正して同じ条件を再検証する。
 
 関連する既存テスト（`touch-scroll.cjs`、`star-map.cjs`、`pause-layout.cjs`、`viewport.cjs`、`playtest.cjs` 等）も変更範囲に応じて実行する。未検証の画面や実機条件を「確認済み」とは扱わない。
+
+## スキルの取得効果と合計値
+
+```sh
+node tests/skill-preview.cjs
+VISUAL_DIR=/tmp/divinity-skill-review node tests/skill-preview-visual.cjs
+```
+
+すべての取得スキル・全レベル・対応キャラクター・C0/C1/C6の組み合わせで獲得差分と合計値を確認する。既存の育成や一時効果も反映し、プレビューは現在の戦闘データを変更しない。アンバー1凸の追加射撃は、実際のカードに「+1本」「計3本」と表示され、選択後に3本発射することを確認する。宝箱で同時に得たスキルはそれぞれの取得時の差分を保持する。狭い横画面も含め、全59スキルのカードと5枚同時の宝箱を確認する。新規ランチャーは未取得状態との数値差が定義されないため、初期性能を直接表示する。

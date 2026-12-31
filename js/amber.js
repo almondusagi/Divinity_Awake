@@ -98,14 +98,19 @@
     }
   }
 
+  function arrowCounts(R) {
+    const S = R.stats, full = 1 + lv(R, 'amber_arrows') + (S.extraProjectiles || 0), extra = S.extraArrows || 0;
+    return { full, extra, total: full + extra };
+  }
+  function arrowPierce(R) { return lv(R, 'amber_pierce') + (R.stats.extraPierce || 0) + (R.evolved.evo_amber_normal ? 1 : 0); }
+  function arrowInterval(R) { const S = R.stats; return (S.normalInterval || 0.78) * (S.featherCd || 1) / (Math.max(0.2, S.haste) * arrowRate(R)); }
   function fireArrows(R) {
     const p = R.player, S = R.stats, evo = !!R.evolved.evo_amber_normal;
-    const nFull = 1 + lv(R, 'amber_arrows') + (S.extraProjectiles || 0), nExtra = S.extraArrows || 0;
-    const n = nFull + nExtra;
+    const {full: nFull, total: n} = arrowCounts(R);
     const range = S.range || 13.5; // auto-aim reach (char base × meta 射程) — short when un-upgraded
     const targets = W.nearestN(R, p.x, p.y, range, n);
     if (!targets.length) return false;
-    const pierce = lv(R, 'amber_pierce') + (S.extraPierce || 0) + (evo ? 1 : 0);
+    const pierce = arrowPierce(R);
     if (evo && W.evoFirst(R, 'evo_amber_normal')) { W.evoFanfare(R, p.x, p.y, '#ff7a3d', 5, 'evo_amber_normal'); for (let k = 0; k < 16; k++) { const a = k / 16 * U.TAU; W.fire(R, { x: p.x, y: p.y, vx: Math.cos(a) * 22, vy: Math.sin(a) * 22, life: 0.6, r: 0.42, px: p.x, py: p.y, mul: arrowMul(R), baseMul: arrowMul(R), element: 'pyro', gauge: 1, src: 'evo_amber_normal', pierce: pierce + 2, size: 1.35, evo: true, update: arrowUpdate, onHit: arrowHit, draw: drawArrow }); } }
     const mul = arrowMul(R), speed = 23 * (S.projSpeed || 1);
     for (let i = 0; i < n; i++) {
@@ -375,8 +380,8 @@
   function castBurst(R) {
     const p = R.player, S = R.stats, L = lv(R, 'amber_burst'), evo = !!R.evolved.evo_amber_burst;
     const cx = p.x, cy = p.y; // FIXED at cast position (spec)
-    const r = 7 * S.explosionMul * (evo ? 1.4 : 1) * (S.burstArea || 1);
-    const life = ((S.rainDur != null ? S.rainDur : 8 + 0.5 * L) + (S.burstDuration || 0)) * (S.durationMul || 1);
+    const r = G.amber.burstRadius(R);
+    const life = G.amber.burstLife(R);
     G.player.pose(R, 'burst', 0.6, { x: 0, y: -1 });
     // cut-in (+ its slowmo) and the 'burst' sfx are fired from the 'burst' bus event emitted by G.weapons.tryBurst
     G.fx.zoomPunch && G.fx.zoomPunch(0.08);
@@ -488,13 +493,19 @@
   function setTimeoutRun(R, delay, fn) { W.field(R, { x: 0, y: 0, life: delay, onEnd: fn, ground: true }); }
 
   /* ============================ KIT ============================ */
+  // Pure values used by the skill acquisition preview and the actual kit.
+  G.amber = { arrowMul, arrowCounts, arrowPierce, arrowInterval, bunnyMul, maxCharges, skillCdBase, burstMul,
+    bunnyRadius: R => BUNNY_BASE_R * R.stats.explosionMul * (R.stats.bunnyArea || 1) * (R.evolved.evo_amber_skill ? 1.3 : 1),
+    burstRadius: R => 7 * R.stats.explosionMul * (R.evolved.evo_amber_burst ? 1.4 : 1) * (R.stats.burstArea || 1),
+    burstLife: R => ((R.stats.rainDur != null ? R.stats.rainDur : 8 + 0.5 * lv(R, 'amber_burst')) + (R.stats.burstDuration || 0)) * (R.stats.durationMul || 1)
+  };
   G.weapons.kits.amber = {
     update(R, dt) {
       const Ws = R.wstate, S = R.stats, p = R.player;
       // normal attack
       Ws.arrowT = (Ws.arrowT || 0) - dt;
       if (Ws.arrowT <= 0) {
-        if (!R.atkOff && fireArrows(R)) Ws.arrowT = (S.normalInterval || 0.78) * (S.featherCd || 1) / (Math.max(0.2, S.haste) * arrowRate(R));
+        if (!R.atkOff && fireArrows(R)) Ws.arrowT = arrowInterval(R);
         else Ws.arrowT = 0.1;
       }
       if (!R.atkOff && S.chargedShot) updateCharged(R, dt); // 狙い撃ち: only after its 天賦の星図 star (owner 2026-10-03)

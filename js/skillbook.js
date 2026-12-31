@@ -120,11 +120,11 @@ G.skillbook = (function () {
       const e = (G.evolutions || []).find(x => x.key === key);
       const who = u.char && G.data.characters[u.char] ? G.data.characters[u.char].name : '';
       t.append(el('b', { class: 'sb-nm' }, u.name, who ? el('em', null, who) : null),
-        el('small', { class: 'sb-d' }, plain(u.desc && u.desc(1)).replace(/\n/g, ' ')),
+        el('small', { class: 'sb-d' }, plain(G.skillPreview.gain(null,key,1,{charId})).replace(/\n/g, ' ')),
         el('div', { class: 'sb-rc' }, el('span', { class: 'sb-rl' }, '進化条件'), e.requires.reduce((o, k, j) => { if (j) o.push(el('i', null, '＋'));
           o.push(el('span', { class: 'sb-mat' }, el('span', { class: 'sb-mic', html: artHtml(k) }), U(k).name, el('em', null, 'MAX'))); return o; }, [])));
     } else {
-      const lv1 = u.desc ? plain(u.desc(1)) : '';
+      const lv1 = plain(G.skillPreview.gain(null,key,1,{charId}));
       t.append(el('b', { class: 'sb-nm' }, u.name, el('em', null, u.max > 1 ? '最大 Lv.' + u.max : '1回だけ')),
         u.short ? el('span', { class: 'sb-sh' }, u.short) : null,
         el('small', { class: 'sb-d' }, lv1.replace(/\n/g, ' ')),

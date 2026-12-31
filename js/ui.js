@@ -138,7 +138,7 @@ G.ui = (function () {
         const lv = (R.levels[key] || 0) + 1;
         return el('button', { class: 'card', onclick: () => { G.audio.sfx('ui'); close(); onPick(key); } },
           up.icon ? el('img', { src: 'assets/icon_' + up.icon + '.webp' }) : null,
-          el('h3', null, up.name, ' Lv.' + lv), el('p', null, up.desc ? up.desc(lv) : ''));
+          el('h3', null, up.name, ' Lv.' + lv), el('p', {html:G.skillPreview.gain(R,key,lv).replace(/\n/g,'<br>')}));
       });
       close = api.modal(el('div', { class: 'screen', style: { background: '#0008' } }, el('h2', null, 'レベルアップ！'), el('div', { class: 'cards' }, cards)));
     },

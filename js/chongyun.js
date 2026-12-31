@@ -495,10 +495,14 @@
   const BURST_R = 3.4;
   const pickEx = [], pickPts = [];
   function exCollect(e) { pickEx.push(e); }
+  function burstValues(R) {
+    const S = R.stats;
+    return { n: st(R, 'cyBurstN', 3), mul: st(R, 'cyBurstMul', 7.0) * (1 + (S.burstBonus || 0)), r: BURST_R * (S.areaMul || 1) * (S.burstArea || 1) };
+  }
   function castBurst(R) {
     const p = R.player, S = R.stats;
     spr();
-    const n = st(R, 'cyBurstN', 3), mul = st(R, 'cyBurstMul', 7.0) * (1 + (S.burstBonus || 0)), r = BURST_R * (S.areaMul || 1) * (S.burstArea || 1);
+    const {n,mul,r} = burstValues(R);
     G.player.pose(R, 'skill', 0.7, p.face);
     G.fx.zoomPunch && G.fx.zoomPunch(0.08); G.fx.flash && G.fx.flash(CYL, 0.35);
     G.fx.pillar && G.fx.pillar(p.x, p.y, CY, 12, 1.8, 0.9);
@@ -546,5 +550,5 @@
     burst(R) { castBurst(R); },
   };
   G.bus.on('runStart', R => { if (R && R.charId === 'chongyun') { try { spr(); } catch (e) { console.warn('[chongyun] sprites', e); } } });
-  G.chongyun = { reach, halfArc, chainLen, restTime, infused };
+  G.chongyun = { reach, halfArc, chainLen, restTime, infused, swingMul, skillMul, burstValues };
 })();

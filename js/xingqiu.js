@@ -354,6 +354,8 @@
   /* ============================ BURST: 古華剣・裁雨留虹 ============================ */
   function burstMul(R) { return st(R, 'xqBurstMul', 1.2); }
   const PATTERN = [4, 5, 7];
+  function burstLife(R) { return st(R, 'xqBurstDur', 8) * (R.stats.durationMul || 1) + (R.stats.burstDuration || 0); }
+  function burstCount(R, lv, tick, low = reduced()) { return (low ? 2 : PATTERN[tick % 3]) + (lv >> 1) + (R.stats.xqBurstExtra || 0); }
   const cone = [];               // reused target list
   let cQ = { x: 0, y: 0, fx: 0, fy: 0, len: 0, cos: 0 };
   function coneCollect(e) {
@@ -386,7 +388,7 @@
   }
   function castBurst(R) {
     const p = R.player, S = R.stats, L = R.levels.xq_burst || 0;
-    const life = st(R, 'xqBurstDur', 8) * (S.durationMul || 1) + (S.burstDuration || 0);
+    const life = burstLife(R);
     spr();
     G.player.pose(R, 'burst', 0.6, p.face);
     G.fx.zoomPunch && G.fx.zoomPunch(0.08); G.fx.flash && G.fx.flash(HYL, 0.35);
@@ -402,7 +404,7 @@
       update(R2, dt, f) { const q = R2.player; f.x = q.x; f.y = q.y; f.ang = Math.atan2(q.face.y, q.face.x); },
       onTick(R2, f) {
         const q = R2.player, fx = q.face.x, fy = q.face.y;
-        const n = (reduced() ? 2 : PATTERN[tick % 3]) + (L >> 1) + (R2.stats.xqBurstExtra || 0); tick++;
+        const n = burstCount(R2, L, tick++);
         if (R2.stats.xqBurstEnergy && tick % 9 === 0) G.player.addEnergy(R2, R2.stats.xqBurstEnergy); // C6
         cone.length = 0; cQ.x = q.x; cQ.y = q.y; cQ.fx = fx; cQ.fy = fy; cQ.len = f.r; cQ.cos = Math.cos(0.6);
         R2.grid.query(q.x, q.y, f.r, coneCollect);
@@ -510,5 +512,5 @@
     skillCd(R) { return skillCdBase(R); },
     burst(R) { castBurst(R); },
   };
-  G.xingqiu = { reach, bladeCount, restTime, spinDur, spinRev };
+  G.xingqiu = { reach, bladeCount, restTime, spinDur, spinRev, bladeMul, skillMul, burstMul, burstLife, burstCount };
 })();

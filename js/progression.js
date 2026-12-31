@@ -597,6 +597,7 @@ G.progression = (function () {
     if (g.options.indexOf(key) < 0) key = g.options[0];
     if (key[0] !== '_' && (!G.upgrades[key] || (R.levels[key] || 0) >= G.upgrades[key].max)) key = '_mora'; // already maxed by another slot
     const before = key[0] === '_' ? 0 : (R.levels[key] || 0);
+    g.effect = G.skillPreview.describe(R, key, key[0] === '_' ? 1 : before + 1);
     apply(R, key, { deferEvo: true });
     const d = def(key);
     g.choice = false; g.chosen = true; g.key = key; g.level = key[0] === '_' ? 0 : R.levels[key]; g.isNew = before === 0; g.evo = false; g.rarity = d.rarity || 3;
@@ -630,9 +631,10 @@ G.progression = (function () {
       }
       if (!key) key = i % 2 ? '_mora' : '_heal';
       const before = R.levels[key] || 0;
+      const effect = G.skillPreview.describe(R, key, key[0] === '_' ? 1 : before + 1);
       apply(R, key, { deferEvo: true });
       const d = def(key);
-      got.push({ key, level: key[0] === '_' ? 0 : R.levels[key], isNew: before === 0, evo: d.cat === 'evo', rarity: d.rarity || 3 });
+      got.push({ key, level: key[0] === '_' ? 0 : R.levels[key], isNew: before === 0, evo: d.cat === 'evo', rarity: d.rarity || 3, effect });
     }
     return got;
   }

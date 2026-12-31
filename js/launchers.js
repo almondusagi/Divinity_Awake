@@ -124,15 +124,15 @@
     update(R, dt, lv) {
       if (!ready(R, 'pyro', dt)) return;
       const p = R.player, evo = !!R.evolved.evo_launcher_pyro, used = [];
-      const count = (lv >= 4 ? 2 : 1) + (evo ? 1 : 0);
+      const {count,mul,cd} = G.launcherValues(R, 'pyro', lv);
       let fan = false;
       for (let i = 0; i < count; i++) {
         const t = W.cluster(R, p.x, p.y, 12, 2.6, used); if (!t) break; used.push(t);
         let fanNow = false;
         if (evo && !fan && W.evoFirst(R, 'evo_launcher_pyro')) { fan = fanNow = true; W.evoFanfare(R, t.x, t.y, '#ff7a3d', 6, 'evo_launcher_pyro'); }
-        throwBomb(R, p.x, p.y - 0.2, t.x + U.rand(-0.3, 0.3), t.y + U.rand(-0.3, 0.3), { mul: pyroMul(lv) * (evo ? 1.2 : 1), scale: evo ? 1.2 : 1, split: evo, fanfare: fanNow, src: evo ? 'evo_launcher_pyro' : 'launcher_pyro' });
+        throwBomb(R, p.x, p.y - 0.2, t.x + U.rand(-0.3, 0.3), t.y + U.rand(-0.3, 0.3), { mul, scale: evo ? 1.2 : 1, split: evo, fanfare: fanNow, src: evo ? 'evo_launcher_pyro' : 'launcher_pyro' });
       }
-      setCd(R, 'pyro', used.length ? W.launcherCd(R, evo ? 8 : 10) : 0.3);
+      setCd(R, 'pyro', used.length ? cd : 0.3);
       if (used.length) G.audio.sfx('pyro', { x: p.x, y: p.y, vol: 0.5 });
     },
   };
@@ -150,9 +150,7 @@
   }
   function spawnPuddle(R, x, y, lv) {
     const S = R.stats, evo = !!R.evolved.evo_launcher_hydro;
-    const r = (3.2 + 0.3 * (lv - 1)) * (S.areaMul || 1) * (evo ? 1.3 : 1);
-    const life = (5.3 + 0.4 * (lv - 1)) * (S.durationMul || 1) + (evo ? 2.5 : 0);
-    const mul = 0.1 + 0.3 * (lv - 1);   // owner: lv1 = 10% ATK per tick, +30%/lv as before
+    const {radius:r,life,mul} = G.launcherValues(R, 'hydro', lv);
     // shatter
     G.audio.sfx('hydro', { x, y });
     G.fx.ring && G.fx.ring(x, y, r, '#9fd6ff');
@@ -238,7 +236,7 @@
   }
   function snowWeather(R, lv) {
     const S = R.stats, evo = !!R.evolved.evo_launcher_cryo;
-    const life = (6 + 1.5 * (lv - 1)) * (S.durationMul || 1) + (evo ? 3 : 0);
+    const {life,mul} = G.launcherValues(R, 'cryo', lv);
     initFlakes();
     G.audio.sfx('cryo');
     G.fx.flash && G.fx.flash('#e6fdff', 0.25);
@@ -255,7 +253,7 @@
         }
         if (evo) {
           // 永久凍土の吹雪: blizzard damage + periodic mass freeze
-          G.combat.aoe(R2, p.x, p.y, 20, { mul: 0.55 + 0.1 * lv, element: 'cryo', gauge: 0, src: 'evo_launcher_cryo', knock: 0, quiet: true, filter: e => G.render.onScreen(e.x, e.y, 1) });
+          G.combat.aoe(R2, p.x, p.y, 20, { mul, element: 'cryo', gauge: 0, src: 'evo_launcher_cryo', knock: 0, quiet: true, filter: e => G.render.onScreen(e.x, e.y, 1) });
           if (ticks % 3 === 0) {
             G.fx.flash && G.fx.flash('#bff4ff', 0.3); G.audio.sfx('cryo');
             R2.grid.query(p.x, p.y, 20, e => { if (G.render.onScreen(e.x, e.y, 1)) G.combat.freeze(R2, e, e.boss ? 0.4 : e.elite ? 0.9 : 1.6); });
@@ -385,7 +383,8 @@
       if (!ready(R, 'electro', dt)) return;
       const p = R.player, t = R.grid.nearest(p.x, p.y, 11, e => !(e.spawnT > 0.2));
       if (!t) { setCd(R, 'electro', 0.25); return; }
-      chainStrike(R, t, 3 + lv, electroMul(lv), 'launcher_electro');
+      const values = G.launcherValues(R, 'electro', lv);
+      chainStrike(R, t, values.jumps, values.mul, 'launcher_electro');
       setCd(R, 'electro', W.launcherCd(R, 4.2));
     },
   };
@@ -400,7 +399,7 @@
     });
   }
   function vortex(R, x, y, lv) {
-    const S = R.stats, r = (5 + 0.35 * (lv - 1)) * (S.areaMul || 1), life = (4 + 0.25 * (lv - 1)) * (S.durationMul || 1), mul = anemoMul(lv);
+    const {radius:r,life,mul} = G.launcherValues(R, 'anemo', lv);
     G.audio.sfx('anemo', { x, y }); G.audio.sfx('tornado', { x, y });
     wave(R, x, y, r, '#5cf2c8', 0.5, 0.3);
     W.field(R, { x, y, r, life, tick: 0.65, next: 0.2,
@@ -426,7 +425,7 @@
     ctx.globalAlpha = 1;
   }
   function tornado(R, x, y, lv) {
-    const S = R.stats, r = 2.8 * (S.areaMul || 1), life = (7 + 0.5 * lv) * (S.durationMul || 1), mul = anemoMul(lv) * 1.6;
+    const {radius:r,life,mul} = G.launcherValues(R, 'anemo', lv);
     G.audio.sfx('tornado', { x, y }); G.audio.sfx('windBlast', { x, y });
     W.field(R, { x, y, r, life, tick: 0.3, next: 0.2, ground: false, retarget: 0,
       update(R2, dt, f) {
@@ -465,8 +464,7 @@
   /* ============================ GEO 創造力 ============================ */
   const GEO_COUNT = [2, 2, 3, 3, 4];
   function construct(R, x, y, lv, evo) {
-    const S = R.stats, mulHit = 4 + 1.2 * (lv - 1), mulWave = 2 + 0.6 * (lv - 1);
-    const wr = 3 * (S.areaMul || 1) * (evo ? 1.4 : 1);
+    const S = R.stats, {mul:mulHit,wave:mulWave,radius:wr} = G.launcherValues(R, 'geo', lv, evo);
     R.props.push({ x, y, t: 0, pulses: 0, glowT: 0,
       update(R2, dt, c) {
         const prev = c.t; c.t += dt; c.glowT = Math.max(0, c.glowT - dt * 3);
@@ -516,7 +514,7 @@
   L.launcher_geo = {
     update(R, dt, lv) {
       if (!ready(R, 'geo', dt)) return;
-      const p = R.player, evo = !!R.evolved.evo_launcher_geo, n = GEO_COUNT[Math.min(4, lv - 1)] + (evo ? 1 : 0);
+      const p = R.player, evo = !!R.evolved.evo_launcher_geo, n = G.launcherValues(R, 'geo', lv).count;
       const cand = W.nearestN(R, p.x, p.y, 11, n * 4);
       if (!cand.length) { setCd(R, 'geo', 0.3); return; }
       const picks = [];
@@ -581,9 +579,8 @@
   }
   function bramble(R, x, y, lv, o) {
     const S = R.stats, evo = !!o.evo;
-    const r = DENDRO.R * (S.areaMul || 1) * (evo ? DENDRO.EVO_R : 1);
-    const life = DENDRO.LIFE * (S.durationMul || 1) + (evo ? DENDRO.EVO_LIFE : 0);
-    const mul = dendroMul(lv), src = evo ? 'evo_launcher_dendro' : 'launcher_dendro';
+    const {radius:r,life,mul} = G.launcherValues(R, 'dendro', lv, evo);
+    const src = evo ? 'evo_launcher_dendro' : 'launcher_dendro';
     G.audio.sfx('rockImpact', { x, y, vol: 0.45 }); elSfx(R, 'anemo', x, y, 0.4); // no dendro sfx in AUDIO yet: thud + leafy rustle
     wave(R, x, y, r, '#8fd13a', 0.45, 0.28);
     if (!reduced()) for (let i = 0; i < 16; i++) { const a = U.rand(0, U.TAU), s = U.rand(2, 6); G.fx.particle({ x, y: y - 0.3, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6 - U.rand(2, 4), life: U.rand(0.4, 0.7), size: U.rand(0.07, 0.15), color: i % 3 ? '#8fd13a' : '#e6ffb0', glow: i % 3 === 0, grav: 10, drag: 1.2 }); }
@@ -625,7 +622,7 @@
   L.launcher_dendro = {
     update(R, dt, lv) {
       if (!ready(R, 'dendro', dt)) return;
-      const p = R.player, evo = !!R.evolved.evo_launcher_dendro, used = [], count = lv >= 4 ? 2 : 1;
+      const p = R.player, evo = !!R.evolved.evo_launcher_dendro, used = [], count = G.launcherValues(R, 'dendro', lv).count;
       let fan = evo && W.evoFirst(R, 'evo_launcher_dendro');
       for (let i = 0; i < count; i++) {
         const t = W.cluster(R, p.x, p.y, 11, 3, used); if (!t) break; used.push(t);
@@ -636,5 +633,21 @@
       setCd(R, 'dendro', used.length ? W.launcherCd(R, DENDRO.CD) : 0.3);
       if (used.length) G.audio.sfx('anemo', { x: p.x, y: p.y, vol: 0.3 });
     },
+  };
+  // Shared numerical contract for skill cards and attack creation. Values are
+  // per cast/hit before enemy armour, criticals and elemental reactions.
+  G.launcherValues = function(R, el, lv, evolved = !!R.evolved['evo_launcher_' + el]) {
+    const S = R.stats, evo = evolved, area = S.areaMul || 1, dur = S.durationMul || 1;
+    if (!(lv > 0)) return {};
+    switch (el) {
+      case 'pyro': return { mul: pyroMul(lv) * (evo ? 1.2 : 1), count: (lv >= 4 ? 2 : 1) + (evo ? 1 : 0), radius: BOMB_BASE_R * S.explosionMul * (evo ? 1.2 : 1), cd: W.launcherCd(R, evo ? 8 : 10) };
+      case 'hydro': return { mul: 0.1 + 0.3 * (lv - 1), radius: (3.2 + 0.3 * (lv - 1)) * area * (evo ? 1.3 : 1), life: (5.3 + 0.4 * (lv - 1)) * dur + (evo ? 2.5 : 0), tick: evo ? 0.45 : 0.7, cd: W.launcherCd(R, 10) };
+      case 'cryo': return { life: (6 + 1.5 * (lv - 1)) * dur + (evo ? 3 : 0), mul: evo ? 0.55 + 0.1 * lv : 0, cd: W.launcherCd(R, 24) };
+      case 'electro': return { mul: electroMul(lv), jumps: 3 + lv, cloudMul: evo ? electroMul(lv) : 0, cd: W.launcherCd(R, 4.2) };
+      case 'anemo': return { mul: anemoMul(lv) * (evo ? 1.6 : 1), radius: evo ? 2.8 * area : (5 + 0.35 * (lv - 1)) * area, life: (evo ? 7 + 0.5 * lv : 4 + 0.25 * (lv - 1)) * dur, tick: evo ? 0.3 : 0.65, cd: W.launcherCd(R, 13) };
+      case 'geo': return { mul: 4 + 1.2 * (lv - 1), wave: 2 + 0.6 * (lv - 1), count: GEO_COUNT[Math.min(4, lv - 1)] + (evo ? 1 : 0), radius: 3 * area * (evo ? 1.4 : 1), cd: W.launcherCd(R, 13) };
+      case 'dendro': return { mul: dendroMul(lv), count: lv >= 4 ? 2 : 1, radius: DENDRO.R * area * (evo ? DENDRO.EVO_R : 1), life: DENDRO.LIFE * dur + (evo ? DENDRO.EVO_LIFE : 0), pulseMul: evo ? dendroMul(lv) * DENDRO.PULSE_MUL : 0, cd: W.launcherCd(R, DENDRO.CD) };
+    }
+    return {};
   };
 })();
