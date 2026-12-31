@@ -529,7 +529,8 @@ G.progressionUI = (function () {
 .st-prog b{color:#ffe07a}
 .st-prog em{font-style:normal;display:inline-flex;align-items:center;gap:3px;padding:1px 9px;border-radius:99px;background:#0007;border:1px solid #ffffff22}
 .st-prog em img{width:16px;height:16px}
-.st-prog .st-can{color:#7dff8a;border-color:#7dff8a88;animation:pgPulse .7s ease-in-out infinite alternate}
+.st-prog .st-can{color:#7dff8a;border-color:#7dff8a88;animation:stCanGlow .7s ease-in-out infinite alternate}
+@keyframes stCanGlow{from{background:#15342a;box-shadow:inset 0 0 0 transparent}to{background:#235741;box-shadow:inset 0 0 8px #7dff8a55}}
 .st-wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
 .st-map{position:relative;flex:1 1 100%;min-width:0;aspect-ratio:1.42;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#1d2f5e 0,#0a1124 72%);border:1.5px solid #9fb8ff44;box-shadow:inset 0 0 40px #0008}
 .st-map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -708,7 +709,7 @@ G.progressionUI = (function () {
 }
 /* The constellation and the large tap targets use the same detail pane. */
 .tab-body .pg-metap {overflow:visible;max-height:none}
-.pg-metap .pg-ph {gap:6px;margin-bottom:8px;align-items:center}
+.pg-metap .pg-ph {gap:6px;margin-bottom:6px;align-items:center;min-width:0}
 .pg-metap .pg-ph h3 {font-size:18px}
 .pg-metap .pg-ph .pg-purse {display:none}
 .pg-metap .st-prog {gap:6px;margin-left:0}
@@ -717,8 +718,10 @@ G.progressionUI = (function () {
 .st-modes button[aria-pressed=true] {background:#ede1c3;color:#23314a;box-shadow:0 0 12px #f9cc7730}
 .pg-metap [hidden] {display:none}
 .pg-metap.is-list .st-wrap {display:block}
-.pg-metap.is-list .st-info {position:sticky;top:0;background:#102032;z-index:3;box-shadow:0 6px 12px #081324b0}
-.pg-metap.is-list .st-info::before {content:"";position:absolute;inset:-10px -3px auto;height:10px;background:#192640;pointer-events:none}
+.st-info-shelf {display:flex;min-width:0;flex:1 1 100%}
+.pg-metap.is-list .st-info-shelf {position:sticky;top:calc(-1 * var(--growth-scroll-pad,12px));z-index:3;display:block;background:#192640;padding:6px 0 8px}
+.pg-metap.is-list .st-info {background:#102032;box-shadow:0 6px 12px #081324b0}
+/* The opaque sticky shelf is behind the framed detail, not over its border. */
 .pg-metap .st-info {column-gap:8px;grid-template-columns:minmax(0,1fr) auto}
 .pg-metap .st-info .pg-btn {min-height:46px}
 .pg-metap .st-list {padding-top:8px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
@@ -741,10 +744,10 @@ G.progressionUI = (function () {
 .pg-metap .st-up {margin-left:0}
 .pg-metap .st-fx {text-wrap:pretty}
 @media (max-width:1160px),(max-height:520px) {
-  .pg-metap .pg-ph {display:grid;grid-template-columns:1fr auto;gap:0 2px;margin:0 0 6px}
+  .pg-metap .pg-ph {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 6px;margin:0 0 6px}
   .pg-metap .pg-ph h3 {font-size:15px}
   .pg-metap .st-prog {font-size:11px;letter-spacing:0;gap:2px}
-  .pg-metap .st-prog em {padding:0 3px}
+  .pg-metap .st-prog em {padding:1px 5px;line-height:1.25}
   .pg-metap .st-modes {grid-column:2;grid-row:1/3;padding:1px;align-self:center}
   .pg-metap .st-modes button {padding-inline:4px;font-size:12px;min-width:44px;min-height:42px}
   .pg-metap .st-info {padding:7px;column-gap:5px;row-gap:2px}
@@ -757,9 +760,17 @@ G.progressionUI = (function () {
   .pg-metap .st-up {font-size:13px;gap:3px}
   .st-list .st-item {padding:5px 8px;min-height:48px;gap:6px;grid-template-columns:28px minmax(0,1fr) auto;scroll-margin-top:96px}
   .st-item .pg-orb {width:26px;height:26px;font-size:15px}
-  .pg-metap.is-list .st-info {top:-4px}
+  .pg-metap.is-list .st-info-shelf {top:calc(-1 * var(--growth-scroll-pad,8px))}
 }
-@media (max-width:670px) { .pg-metap .st-prog em {display:none} }
+@media (max-width:670px) {
+  .pg-metap .st-header-tools {grid-column:2;grid-row:1;align-self:start;max-width:100%;flex-wrap:wrap}
+  .pg-metap .st-prog {grid-column:1/-1;grid-row:2;min-width:0}
+  .pg-metap .pg-ph h3 {min-width:0;line-height:1.35}
+  .pg-metap.is-list .st-header-tools {grid-row:1/3;align-self:center}
+  .pg-metap.is-list .st-prog {grid-column:1;grid-row:2}
+}
+@media (prefers-reduced-motion:reduce){.st-prog .st-can{animation:none}}
+.reduced-fx .st-prog .st-can{animation:none}
 `;
   function ensureCss() {
     if (document.getElementById('progression-css')) return;
@@ -1448,7 +1459,7 @@ G.progressionUI = (function () {
           <button type="button" data-view="map">星図</button><button type="button" data-view="list">一覧</button>
         </div></div></div>
       <div class="st-wrap"><div class="st-map"><svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet"></svg></div>
-        <div class="st-info" aria-live="polite"></div><div class="st-list"></div></div>`;
+        <div class="st-info-shelf"><div class="st-info" aria-live="polite"></div></div><div class="st-list"></div></div>`;
     container.append(root);
     const svg = root.querySelector('svg'), info = root.querySelector('.st-info'), map = root.querySelector('.st-map');
     const pEl = root.querySelector('.pg-purse'), prog = root.querySelector('.st-prog');
