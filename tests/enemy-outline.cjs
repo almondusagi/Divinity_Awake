@@ -31,19 +31,19 @@ const entry=pathToFileURL(path.resolve(__dirname,'../index.html')).href;
   const normal=enemies[0];normal.pose='raise';normal.stT=.2;const attacking=draw(normal,2);
   normal.pose=null;normal.spawnT=normal.spawnDur*.5;const spawning=draw(normal,2);
   normal.spawnT=0;normal.frozenUntil=R.time+10;const frozen=draw(normal,2);
-  const a=original('slime','#ffb095'),b=original('slime','#ffb095');
-  const pixels=a.c.getContext('2d').getImageData(0,0,a.c.width,a.c.height).data;let dark=0,light=0;
-  for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>210){if(pixels[i]<60&&pixels[i+1]<60&&pixels[i+2]<60)dark++;if(pixels[i]>230&&pixels[i+1]>145&&pixels[i+1]<200&&pixels[i+2]>110&&pixels[i+2]<180)light++}
-  return {regular,low,champ,enraged,attacking,spawning,frozen,cache:a===b,dark,light};
+  const a=original('slime','#512868'),b=original('slime','#512868');
+  const pixels=a.c.getContext('2d').getImageData(0,0,a.c.width,a.c.height).data;let dark=0,purple=0,bright=0;
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>210){if(pixels[i]<40&&pixels[i+1]<30&&pixels[i+2]>30&&pixels[i+2]<60)dark++;if(pixels[i]>=65&&pixels[i]<=100&&pixels[i+1]>=25&&pixels[i+1]<=65&&pixels[i+2]>90&&pixels[i+2]<125)purple++;if(pixels[i]>180||pixels[i+1]>180||pixels[i+2]>180)bright++}
+  return {regular,low,champ,enraged,attacking,spawning,frozen,cache:a===b,dark,purple,bright,padRatio:a.r};
  });
  console.log(JSON.stringify(result));
  assert(result.regular.every(r=>r.n===1&&r.alpha===1),'all enemy classes get exactly one outline draw');
  assert(result.low.every(r=>r.n===1),'outlines are essential, even on low quality');
- assert.deepEqual(result.regular[0].colors,['#ffb095']);
- assert.deepEqual(result.champ.colors,['#ffd24a']);assert.deepEqual(result.enraged.colors,['#ff2d6f']);
+ assert.deepEqual(result.regular[0].colors,['#512868']);
+ assert.deepEqual(result.champ.colors,['#60416b']);assert.deepEqual(result.enraged.colors,['#70294f']);
  assert.equal(result.attacking.n,1);assert.equal(result.frozen.n,1);assert.equal(result.spawning.n,0);
- assert(result.cache&&result.dark>500&&result.light>500,'cached dark outer / warm light inner outline pixels');
+ assert(result.cache&&result.dark>500&&result.purple>500&&result.bright===0&&result.padRatio<0.06,'cached thin near-black purple with subtle violet outer edge');
  assert.deepEqual(errors,[]);
- console.log('PASS all enemy classes, low quality, attack/freeze, portal, elite colors, dual contrast and cache');
+ console.log('PASS all enemy classes, low quality, attack/freeze, portal, elite colors, thin dark-violet aura and cache');
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

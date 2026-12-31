@@ -353,11 +353,11 @@ G.enemies = (function () {
       FX.auraLite(ctx, e.x, e.y - 0.05, e.r * 1.8 + 0.2, t * 1.3 + e.id, 0.6);
       if (q >= 2 && ((frame + e.id) % 11) === 0) FX.wisp(e.x + U.rand(-e.r, e.r), e.y - H * U.rand(0.2, 0.7));
     }
-    // All active enemies have a dark outer edge and warm/light inner edge.
-    // Preserve elite/reward/rage colours; never switch off visibility in low-FX mode.
+    // All active enemies have a thin near-black purple edge with a restrained violet rim.
+    // Use subtle dark-magenta/royal-purple variants; never switch off visibility in low-FX mode.
     // Reuse one cached sheet and a single draw per enemy; no per-frame shadowBlur.
     if (!spawning) {
-      const color = e.enraged ? '#ff2d6f' : e.treasure || e.champion ? '#ffd24a' : e.elite ? '#c890ff' : e.boss ? '#ff9696' : '#ffb095';
+      const color = e.enraged ? '#70294f' : e.treasure || e.champion ? '#60416b' : e.elite ? '#5c3271' : e.boss ? '#65337e' : '#512868';
       const ol = FX.outlineSheet(K.atlas, color);
       if (ol) {
         const oc = ol.cell, px = w * ol.r, py = h * ol.r;
@@ -440,14 +440,14 @@ G.enemies = (function () {
       x.beginPath(); x.moveTo(6, 10); x.lineTo(20, 4); x.lineTo(28, 16); x.lineTo(18, 28); x.lineTo(5, 22); x.closePath();
       x.fillStyle = '#6e655b'; x.fill(); x.lineWidth = 2.5; x.strokeStyle = '#211a16'; x.stroke(); x.fillStyle = 'rgba(255,255,255,.2)'; x.fillRect(10, 9, 8, 5);
     }
-    /** Two-tone outline atlas: dark outer edge on bright terrain, light inner edge
-        on dark terrain. Half-resolution cells, exact sprite alignment, cached once
+    /** Thin two-tone outline atlas: violet outer edge and near-black purple
+        inner edge for a restrained dark aura. Half-resolution cells, exact sprite alignment, cached once
         per atlas + semantic colour. Both rings are merged into a single sheet. */
     const olc = {};
     function outlineSheet(atlas, color) {
       const key = atlas + '|' + color; if (olc[key]) return olc[key];
       const mask = G.assets.silhouette(atlas); if (!mask) return null;
-      const meta = G.assets.actors[atlas], cell = meta.cell / 2, pad = Math.round(cell * 0.08);
+      const meta = G.assets.actors[atlas], cell = meta.cell / 2, pad = Math.round(cell * 0.05);
       const inner = cell - pad * 2;
       const c = G.assets.makeCanvas(mask.width / 2, mask.height / 2), x = c.getContext('2d');
       const ins = G.assets.makeCanvas(c.width, c.height), ix = ins.getContext('2d');
@@ -465,8 +465,8 @@ G.enemies = (function () {
         ctx.globalCompositeOperation = 'source-in'; ctx.fillStyle = tint;
         ctx.fillRect(0, 0, c.width, c.height); ctx.globalCompositeOperation = 'source-over';
       }
-      ring(x, Math.max(2, pad - 1), '#23121d');
-      ring(ix, Math.max(1, pad * 0.50), color);
+      ring(x, Math.max(2, pad * 0.75), color);
+      ring(ix, Math.max(1, pad * 0.42), '#190b25');
       x.drawImage(ins, 0, 0);
       // Release the temporary inner layer; only the final merged atlas is retained.
       ins.width = ins.height = 1;
