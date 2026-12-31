@@ -265,7 +265,7 @@ G.progressionUI = (function () {
 .pg-consp .pg-cstate:empty {display:none}
 .pg-consp .pg-cstate {color:#cddafa}
 .pg-consp .pg-cbuy {min-height:44px}
-.pg-consp .pg-cbuy.poor {filter:none;background:#16243b;border:1px solid #d3bc8e66;color:#ffcf9a;cursor:default}
+.pg-consp .pg-cbuy.poor,.pg-metap .st-buy.poor {filter:none;opacity:1;background:#16243b;border:1.5px solid #ff818166;color:#ffb5b5;cursor:default}
 .pg-consp .pg-cinfo h4 {display:flex;align-items:center;gap:8px;line-height:1.3}
 .pg-consp .pg-cn {color:#ffdea3;font-size:13px}
 .pg-consp .pg-clist {margin-top:4px}
@@ -554,7 +554,7 @@ G.progressionUI = (function () {
 .st-buy img{width:20px;height:20px}
 .pg-btn.poor{filter:saturate(.35) brightness(.8)}
 .st-need{font-size:12px;font-weight:800;color:#ffb4a8;text-align:center}
-.st-need b{color:#fff}
+.st-need b{color:var(--mora-short)}
 .st-lock{margin-top:auto;font-size:12.5px;font-weight:800;color:#9fb0d0;display:flex;gap:6px;align-items:center;line-height:1.3}
 .st-link{stroke:#8ea2d044;stroke-width:1.2;stroke-dasharray:2 4}
 .st-link.reach{stroke:var(--c);opacity:.6;stroke-width:1.6;stroke-dasharray:3 4;animation:stDash 1.2s linear infinite}
@@ -742,7 +742,9 @@ G.progressionUI = (function () {
 .st-list .st-item.locked {background:#101c30;color:#bcc9dc}
 .st-list .st-item.locked :is(em,strong) {color:#aebdd6}
 .st-list .st-item.locked .pg-orb {filter:saturate(.5)}
-.st-list .st-item.can strong {color:#a5ffd6}
+.st-list .st-item.can strong {color:var(--mora-ready)}
+.st-list .st-item.open strong {color:var(--mora-short)}
+.st-list .st-item.max strong {color:#aebdd6}
 .pg-metap .st-name {flex-wrap:wrap;gap:3px 6px}
 .pg-metap .st-up {margin-left:0}
 .pg-metap .st-fx {text-wrap:pretty}
@@ -1557,7 +1559,7 @@ G.progressionUI = (function () {
         });
         if (G.inspect) G.inspect.bindHold(g, () => zoomMeta(k));
       });
-      prog.innerHTML = `<b>★ ${have}</b> / ${total}` + (canN ? ` <em class="st-can">強化できる星 ×${canN}！</em>` : isFinite(minNeed) ? ` <em>次の強化まで あと <img src="assets/icon_mora.webp" alt="">${U.fmtNum(minNeed)}</em>` : '');
+      prog.innerHTML = `<b>★ ${have}</b> / ${total}` + (canN ? ` <em class="st-can">強化できる星 ×${canN}！</em>` : isFinite(minNeed) ? ` <em>次の強化まで あと <img src="assets/icon_mora.webp" alt=""><b class="mora-price mora-short">${U.fmtNum(minNeed)}</b></em>` : '');
       drawList(); drawInfo();
       purse(pEl);
     }
@@ -1567,7 +1569,7 @@ G.progressionUI = (function () {
       let act = '';
       if (st === 'max') act = `<button class="pg-btn gold" disabled>MAX！</button>`;
       else if (st === 'locked') act = `<div class="st-lock">${glyph('lock')} 先に「${parName}」を Lv1 にしよう</div>`;
-      else act = `<button class="pg-btn gold st-buy${st === 'can' ? '' : ' poor'}"><img src="assets/icon_mora.webp" alt="">${U.fmtNum(cost)}<small>で強化</small></button>` +
+      else act = `<button class="pg-btn gold st-buy${st === 'can' ? '' : ' poor'}"><img src="assets/icon_mora.webp" alt=""><span class="mora-price ${st === 'can' ? 'mora-ready' : 'mora-short'}">${U.fmtNum(cost)}</span><small>で強化</small></button>` +
         (st === 'open' ? `<div class="st-need">あと <b>${U.fmtNum(cost - (S.mora || 0))}</b> モラ！</div>` : '');
       const up = l < d.max ? `<span class="st-up"><span>Lv.${l}</span><i>→</i><b>Lv.${l + 1}</b></span>` : '<span class="st-up"><b>MAX</b></span>';
       const plain = d.max === 1 || k === 'reroll' || d.keystone;
@@ -1593,7 +1595,7 @@ G.progressionUI = (function () {
       if (d.max > 1 && l + 1 < d.max) body += I.sec('MAX（Lv.' + d.max + '）', metaLine(k, d, d.max), 'dim');
       const mora = '<img src="assets/icon_mora.webp" width="18" height="18" alt="" style="vertical-align:-3px">';
       body += st === 'max' ? I.sec('', 'MAX！ これ以上は強くならないよ', 'mx') : st === 'locked' ? I.sec('', '先に「' + parName + '」を Lv1 にしよう')
-        : I.sec('つぎの強化', mora + ' ' + U.fmtNum(cost) + ' モラ' + (st === 'can' ? '　<b>★ いま強化できる！</b>' : '（あと ' + U.fmtNum(cost - (S.mora || 0)) + '）'));
+        : I.sec('つぎの強化', mora + ' <b class="mora-price ' + (st === 'can' ? 'mora-ready' : 'mora-short') + '">' + U.fmtNum(cost) + '</b> モラ' + (st === 'can' ? '　<b>★ いま強化できる！</b>' : '（あと <b class="mora-price mora-short">' + U.fmtNum(cost - (S.mora || 0)) + '</b>）'));
       return { html: `<i class="pg-orb" style="--c:${col}">${glyph(d.glyph)}</i>`, title: d.name, color: col, body,
         sub: TR.branches[n.br].name + ' ・ ' + CH.name + (d.keystone ? ' ・ 要の星' : ''),
         lv: l >= d.max ? 'MAX' : 'Lv.' + l + ' / ' + d.max, lvMax: l >= d.max, from: map.hidden ? list.querySelector(`[data-star="${k}"]`) : svg.querySelector(`.st-node[data-node="${k}"] .st-core`) };
@@ -1701,8 +1703,8 @@ G.progressionUI = (function () {
       const c = C[sel], owned = sel < n, isNext = sel === n, cost = c.cost;
       const need = cost - G.save.data.mora;
       info.innerHTML = `<h4><span class="pg-cn">C${sel + 1}</span>${c.name}</h4><p>${c.text}</p>
-        <div class="pg-cstate">${owned ? '<span style="color:#7dff8a">✓ 解放ずみ</span>' : isNext ? '' : `先に C${n + 1} を解放しよう　・　${U.fmtNum(cost)} モラ`}</div>
-        ${isNext ? `<button class="pg-btn gold pg-cbuy${need > 0 ? ' poor' : ''}"${need > 0 ? ' disabled' : ''}><img src="assets/icon_mora.webp" alt="" style="width:20px;height:20px;vertical-align:-4px"> ${U.fmtNum(cost)}${need > 0 ? ' ／ あと ' + U.fmtNum(need) + ' モラ' : ' で解放'}</button>` : ''}
+        <div class="pg-cstate">${owned ? '<span style="color:#7dff8a">✓ 解放ずみ</span>' : isNext ? '' : `先に C${n + 1} を解放しよう　・　<span class="mora-price ${need > 0 ? 'mora-short' : ''}">${U.fmtNum(cost)}</span> モラ`}</div>
+        ${isNext ? `<button class="pg-btn gold pg-cbuy${need > 0 ? ' poor' : ''}"${need > 0 ? ' disabled' : ''}><img src="assets/icon_mora.webp" alt="" style="width:20px;height:20px;vertical-align:-4px"> <span class="mora-price ${need > 0 ? 'mora-short' : 'mora-ready'}">${U.fmtNum(cost)}</span>${need > 0 ? ' ／ あと <span class="mora-price mora-short">' + U.fmtNum(need) + '</span> モラ' : ' で解放'}</button>` : ''}
         <div class="pg-clist">${C.map((x, i) => `<span class="${i < n ? 'on' : ''}">C${i + 1} ${x.short}${i < n ? ' ✓' : ''}</span>`).join('')}</div>`;
       const b = info.querySelector('.pg-cbuy');
       const index = sel;
@@ -1720,7 +1722,7 @@ G.progressionUI = (function () {
       return { html, title: c.name, color: col, sub: '命ノ星座 ・ 第' + (i + 1) + '重（C' + (i + 1) + '）',
         badge: `<img src="assets/icon_${CH.portrait || cid}.webp" width="34" height="34" alt="">${CH.name}`,
         lv: owned ? '✓ 解放済み' : isNext ? '次に解放' : '未解放', lvMax: owned,
-        body: I.sec('効果', c.text) + (owned ? '' : isNext ? I.sec('解放', mora + ' ' + U.fmtNum(c.cost) + ' モラ' + ((G.save.data.mora || 0) >= c.cost ? '　<b>★ いま解放できる！</b>' : ''), 'nx') : I.sec('', '先に C' + (n + 1) + ' を解放しよう')),
+        body: I.sec('効果', c.text) + (owned ? '' : isNext ? I.sec('解放', mora + ' <b class="mora-price ' + ((G.save.data.mora || 0) >= c.cost ? 'mora-ready' : 'mora-short') + '">' + U.fmtNum(c.cost) + '</b> モラ' + ((G.save.data.mora || 0) >= c.cost ? '　<b>★ いま解放できる！</b>' : '（あと <b class="mora-price mora-short">' + U.fmtNum(c.cost - (G.save.data.mora || 0)) + '</b>）'), 'nx') : I.sec('', '先に C' + (n + 1) + ' を解放しよう')),
         from: Array.from(map.querySelectorAll(`.pg-node[data-i="${i}"] .ring`)).find(b => b.getClientRects().length) };
     }
     function zoomCons(i) { G.inspect.open({ index: i, list: C.map((_, j) => () => consOpts(j)) }); }

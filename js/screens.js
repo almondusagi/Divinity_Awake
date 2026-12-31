@@ -777,13 +777,13 @@ G.screens = (function () {
     const condEl = el('div', { class: 'ul-conds' },
       el('h5', null, '解放条件'),
       stageRow ? el('div', { class: 'ul-cond' + (stageRow.ok ? ' ok' : '') }, el('i', null, stageRow.ok ? '✓' : '1'), el('span', null, stageRow.text), el('em', null, stageRow.ok ? '達成！' : 'まだ')) : null,
-      moraRow ? el('div', { class: 'ul-cond' + (moraRow.ok ? ' ok' : '') }, el('i', null, moraRow.ok ? '✓' : '2'), el('span', null, el('img', { src: icon('mora'), alt: '' }), moraRow.text),
-        el('em', null, moraRow.ok ? '足りてる！' : 'あと ' + U.fmtNum(cost - mora))) : null,
+      moraRow ? el('div', { class: 'ul-cond' + (moraRow.ok ? ' ok' : '') }, el('i', null, moraRow.ok ? '✓' : '2'), el('span', null, el('img', { src: icon('mora'), alt: '' }), el('b', {class:'mora-price '+(moraRow.ok?'mora-ready':'mora-short')}, U.fmtNum(cost)), 'モラ'),
+        el('em', null, moraRow.ok ? '足りてる！' : ['あと ',el('b',{class:'mora-price mora-short'},U.fmtNum(cost-mora))])) : null,
       el('div', { class: 'ul-purse' }, '所持モラ ', el('img', { src: icon('mora'), alt: '' }), el('b', null, U.fmtNum(mora))));
     let close;
     const buyBtn = btn(st === 'locked' ? '条件をクリアしよう' : can ? '解放する' : 'モラが足りない', { cls: 'primary ul-buy', icon: '✦', sfx: false, auto: can, on: () => doBuy() });
     buyBtn.disabled = !can;
-    if (can) buyBtn.append(el('small', { class: 'ul-cost' }, el('img', { src: icon('mora'), alt: '' }), U.fmtNum(cost)));
+    if (can) buyBtn.append(el('small', { class: 'ul-cost' }, el('img', { src: icon('mora'), alt: '' }), el('b',{class:'mora-price mora-ready'},U.fmtNum(cost))));
     const foot = el('div', { class: 'g-foot' }, btn('閉じる', { icon: '✕', ic: 'no', back: true, auto: !can, on: () => close() }), buyBtn);
     const title = el('h2', { class: 'g-head' }, el('em', null, '◆'), el('span', null, '？？？'), el('em', null, '◆'));   // silhouette = name hidden (owner rule)
     const pnl = panel('unlock-panel ' + st, title,
@@ -930,7 +930,7 @@ G.screens = (function () {
         el('span', { class: 'kt' }, can ? ['★ いま強化できる！', nCan > 1 ? el('em', null, `ほかに ${nCan - 1} こ`) : null] : 'つぎの強化まで'),
         el('b', null, nm), el('small', null, fxLine),
         can ? null : el('div', { class: 'gd-bar' }, el('i', { style: `width:${pct}%` }), el('span', null, el('img', { src: icon('mora'), alt: '' }), `${U.fmtNum(mora)} / ${U.fmtNum(cost)}`))),
-      el('div', { class: 'gd-go' }, can ? [el('img', { src: icon('mora'), alt: '' }), U.fmtNum(cost), el('em', null, '強化へ ▸')] : [el('small', null, 'あと'), el('b', null, U.fmtNum(cost - mora)), el('small', null, 'モラ')]));
+      el('div', { class: 'gd-go' }, can ? [el('img', { src: icon('mora'), alt: '' }), el('b',{class:'mora-price mora-ready'},U.fmtNum(cost)), el('em', null, '強化へ ▸')] : [el('small', null, 'あと'), el('b', {class:'mora-price mora-short'}, U.fmtNum(cost - mora)), el('small', null, 'モラ')]));
     card.addEventListener('click', () => { if (homeGo) homeGo(target.tab); });
     return hoverable(card);
   }

@@ -1887,3 +1887,23 @@ html.embed #ui .scroll:not(.insp-body),
 @media (max-width: 670px) and (max-height: 520px) {
   .growth-screen .pg-metap .st-map { height: max(120px, calc(100vh - 192px - var(--safe-t) - var(--safe-b))); min-height: 120px; }
 }
+
+/* Affordability: yellow for available Mora costs, red for shortfalls.
+   Not a color-only cue: disabled state and the shortage amount remain visible. */
+:root { --mora-ready:#ffe393; --mora-short:#ff8181; }
+.mora-price.mora-ready {color:var(--mora-ready);font-variant-numeric:tabular-nums}
+.mora-price.mora-short {color:var(--mora-short);font-variant-numeric:tabular-nums}
+.pg-btn:not(.poor) .mora-price.mora-ready,
+.guide.can .gd-go .mora-price.mora-ready,
+.ul-cost .mora-price.mora-ready {background:#33250f;border-radius:5px;padding:1px 4px;color:var(--mora-ready)}
+.guide .gd-go .mora-price.mora-short {color:var(--mora-short)}
+.guide.can .gd-go .mora-price {font-size:inherit}
+/* Keep the growth guide's price separate from its copy on narrow phones. */
+@media(max-width:680px){
+  .guide.can .gd-t .kt{display:block;letter-spacing:0;line-height:1.2}
+  .guide.can .gd-t .kt em{display:none}
+  .guide .gd-t>b{flex-wrap:wrap;gap:2px 5px;white-space:normal}
+  .guide .gd-lv{white-space:nowrap}
+  .guide.can .gd-go{gap:3px;padding:6px 7px}
+  .guide.can .gd-go em{font-size:10px;margin-left:0}
+}
