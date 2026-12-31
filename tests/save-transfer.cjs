@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict'), {chromium}=require('playwright'), fs=require('node:fs'), http=require('node:http'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),key='mondo_survivor_save_v2';
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png'};
+const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://localhost'),f=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));if(!f.startsWith(root+path.sep))return res.writeHead(403).end();fs.readFile(f,(err,d)=>err?res.writeHead(404).end():res.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'}).end(d));});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/';const b=await chromium.launch({executablePath:process.env.DA_CHROME||undefined,args:['--no-sandbox']});
+try {
+  const opts={viewport:{width:844,height:390},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'ja-JP',reducedMotion:'reduce',acceptDownloads:true};
+  const a=await b.newContext(opts),p=await a.newPage();await a.route(/^https?:/,r=>r.request().url().startsWith(url)?r.continue():r.fulfill({contentType:'text/css',body:''}));await p.goto(url);await p.waitForSelector('.play');
+  const original=await p.evaluate(()=>{const s=G.save.data;Object.assign(s,{mora:31415,constellation:{amber:3},metaC:{amber:{crit_rate:2}},metaV6:true,cleared:{mondstadt:true},chars:{ningguang:true},uiSel:{char:'amber',stage:'liyue'},stageRec:{mondstadt:{runs:4,clears:1,best:900,kills:99}},book:{amber_normal:12345},bookNew:{amber_normal:1},pmFinds:9});Object.assign(s.stats,{runs:4,clears:1,kills:123,bestTime:900,bestKills:99,totalMora:32222});s.settings.sfxVolume=.42;s.settings.bgm=false;s.settings.touchSize="m";s.settings.vibrate=true;s.relics.unopened=3;s.relics.owned=[{id:1,slot:'flower',set:'wind',rarity:5,main:{k:'hp_flat',v:400},subs:[{k:'cr',v:.035}],lock:true}];s.relics.equipped={flower:1};s.relics.nextId=2;s.relics.v6half=true;s.relics.presets={amber:[{name:'風の装備',eq:{flower:1},at:12345}]};G.save.write();return JSON.parse(JSON.stringify(s));});
+  await p.locator('.title-menu button').nth(1).tap();await p.locator('.transfer-open').tap();
+  const dl=p.waitForEvent('download');await p.locator('.transfer-export').tap();const d=await dl;assert.match(d.suggestedFilename(),/^Divinity_Awake_.*\.json$/);const bytes=fs.readFileSync(await d.path());assert.deepEqual(JSON.parse(bytes).data,original);
+  console.log('PASS exact save file from title settings');
+  const c=await b.newContext({...opts,viewport:{width:390,height:844}});await c.route(/^https?:/,r=>r.request().url().startsWith(url)?r.continue():r.fulfill({contentType:'text/css',body:''}));const t=await c.newPage(),errors=[];t.on('pageerror',e=>errors.push(e.message));await t.goto(url);const f=await (await t.waitForSelector('#rw iframe')).contentFrame();await f.waitForSelector('.play');
+  await f.evaluate(()=>{G.save.data.mora=888;G.save.write()});const prior=await f.evaluate(k=>localStorage.getItem(k),key);
+  await f.locator('.title-menu button').nth(1).tap();await f.locator('.transfer-open').tap();
+  const inp=f.locator('.transfer-file');const set=buf=>inp.setInputFiles({name:'save.json',mimeType:'application/json',buffer:buf});
+  await set(Buffer.from('{}'));await f.locator('.transfer-status').filter({hasText:'読み込めません'}).waitFor();assert.equal(await f.evaluate(k=>localStorage.getItem(k),key),prior);
+  const malformed=JSON.parse(bytes);malformed.data.relics.presets={amber:[{name:'壊れた',eq:[],at:1}]};await set(Buffer.from(JSON.stringify(malformed)));await f.locator('.transfer-status').filter({hasText:'読み込めません'}).waitFor();assert.equal(await f.evaluate(k=>localStorage.getItem(k),key),prior);
+  const failure=await f.evaluate(({key,json})=>{const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('full','QuotaExceededError');return orig.call(this,k,v)};try{G.save.importTransfer(json);return false}catch(e){return G.save.data.mora===888}finally{Storage.prototype.setItem=orig}}, {key,json:bytes.toString()});assert(failure,'storage failure retains live data');assert.equal(await f.evaluate(k=>localStorage.getItem(k),key),prior);
+  await set(bytes);await f.locator('.transfer-confirm').waitFor();assert.equal(await f.evaluate(k=>localStorage.getItem(k),key),prior);await f.locator('.transfer-cancel').tap();await f.locator('.transfer-confirm').waitFor({state:'hidden'});assert.equal(await f.evaluate(k=>localStorage.getItem(k),key),prior);
+  await set(bytes);await f.locator('.transfer-confirm').tap();await f.waitForSelector('.play',{timeout:20000});await f.waitForFunction(()=>G.save.data.mora===31415);assert.deepEqual(await f.evaluate(()=>JSON.parse(JSON.stringify(G.save.data))),original);
+  console.log('PASS rotated mobile import, invalid file and cancel preserve existing data, all progress restored');
+  await f.locator('.title-menu button').nth(1).tap();await f.locator('.transfer-open').tap();await f.locator('.transfer-restore').tap();await f.locator('.transfer-confirm').tap();await f.waitForSelector('.play');await f.waitForFunction(()=>G.save.data.mora===888);assert.deepEqual(errors,[]);
+  console.log('PASS previous save recovery');
+  await a.close();await c.close();
+}finally{await b.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});

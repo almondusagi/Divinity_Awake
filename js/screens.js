@@ -1086,11 +1086,68 @@ G.screens = (function () {
       row('振動', 'しんどう（スマホ）', swDef('vibrate', true)),
       row('FPS表示', null, sw('showFps')),
       canFs() ? row('全画面', 'ぜんがめん', fsSwitch()) : null,
-      rotRow());
+      rotRow(),
+      from === 'title' ? row('データ引き継ぎ', '機種変更・他のブラウザへ', btn('引き継ぎ', { cls: 'transfer-open', on: transferMenu })) : null);
     let close;
     const back = btn('戻る', { icon: '✕', ic: 'no', back: true, auto: true, on: () => close() });
     close = openModal(panel('set-panel', head('設定'), el('div', { class: 'scroll', style: 'min-height:0;flex:1 1 auto;position:relative;z-index:1' }, grid),
       el('div', { class: 'set-note' }, saveMessage() || '変更は自動で保存されます'), el('div', { class: 'g-foot' }, back)));
+  }
+
+  /* Portable save: local file only; no server/account required. An import is
+     previewed, explicitly confirmed, and reloaded through the normal boot path. */
+  function transferMenu() {
+    if (G.scene !== 'title' || G.run) return;
+    let close;
+    const status = el('p', { class: 'transfer-status', role: 'status' });
+    const input = el('input', { type: 'file', accept: '.json,application/json', class: 'transfer-file', hidden: true, 'aria-label': '引き継ぎファイル' });
+    const exportButton = btn('書き出し', { cls: 'transfer-export', on: () => {
+      try {
+        const json = G.save.exportTransfer();
+        const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        const a = el('a', { href: url, download: 'Divinity_Awake_' + new Date().toISOString().replace(/[:.]/g, '-') + '.json' });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        status.textContent = 'ファイルを保存し、移行先の端末で読み込んでください。';
+      } catch (_) { status.textContent = '書き出せませんでした。セーブの状態を確認してください。'; }
+    } });
+    function preview(text, rollback) {
+      let next;
+      try { next = G.save.transferData(text); }
+      catch (_) { status.textContent = '読み込めません。このゲームの引き継ぎファイルを選んでください。'; return; }
+      let dismiss;
+      const note = el('p', { class: 'transfer-status', role: 'alert' });
+      const yes = btn(rollback ? '元に戻す' : '引き継ぐ', { cls: 'primary transfer-confirm', on: () => {
+        if (yes.disabled || !nav.root()?.contains(yes)) return;
+        yes.disabled = true;
+        try { G.save.importTransfer(text); location.reload(); }
+        catch (_) { note.textContent = '保存できませんでした。現在のデータは上書きしていません。空き容量を確認してください。'; yes.disabled = false; }
+      } });
+      dismiss = openModal(panel('conf-panel transfer-panel', head(rollback ? '直前のセーブに戻す' : '引き継ぎの確認'),
+        el('div', { class: 'transfer-body scroll' },
+          el('p', null, '所持モラ ' + U.fmtNum(next.mora) + ' ・ 出撃 ' + U.fmtNum(next.stats.runs) + '回'),
+          el('p', { class: 'warn' }, 'この端末の現在のデータを置き換えます。先に書き出しておくと安心です。'), note),
+        el('div', { class: 'g-foot transfer-actions' },
+          btn('取り消す', { cls: 'transfer-cancel', back: true, auto: true, on: () => dismiss() }), yes)));
+    }
+    input.addEventListener('change', async () => {
+      const file = input.files[0]; input.value = '';
+      if (!file) return;
+      if (file.size > G.save.transferLimit) { status.textContent = '読み込めません。ファイルが大きすぎます。'; return; }
+      try {
+        const text = await file.text();
+        if (input.isConnected && G.scene === 'title') preview(text, false);
+      } catch (_) { status.textContent = '読み込めません。ファイルを確認してください。'; }
+    });
+    const previous = G.save.previousTransfer();
+    close = openModal(panel('conf-panel transfer-panel', head('データ引き継ぎ'),
+      el('div', { class: 'transfer-body scroll' },
+        el('p', null, '今の育成・聖遺物・解放状況・記録・設定をファイルに保存できます。別の端末で同じファイルを読み込むと続きから遊べます。'),
+        el('div', { class: 'transfer-buttons' }, exportButton,
+          btn('読み込み', { cls: 'transfer-import', icon: '↓', on: () => input.click() })),
+        previous ? btn('直前のセーブを戻す', { cls: 'transfer-restore', on: () => preview(previous, true) }) : null,
+        input, status),
+      el('div', { class: 'g-foot transfer-actions' }, btn('戻る', { back: true, auto: true, on: () => close() }))));
   }
 
   function confirmSalvage(label, count, amount, accept) {

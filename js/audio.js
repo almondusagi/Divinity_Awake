@@ -1,4 +1,4 @@
-/* audio.js — WebAudio synthesiser. Every SFX and every piece of music is generated in code at runtime
+/* audio.js — WebAudio synthesiser. SFX and music use original runtime synthesis (the selected critical effect uses an embedded one-hit buffer)
    (original compositions, no audio files, no Genshin/HoYoverse melodies).
    API (CONTRACT): G.audio.init() (first user gesture), sfx(name, opts), bgm(track|null), applySettings(), duck(amount, time)
    opts for sfx: {x,y} world position → stereo pan + distance attenuation, vol, pitch, rarity (chestReveal), type (reaction), combo (comboUp)
@@ -89,6 +89,7 @@ G.audio = (function () {
     B.clank = drum(0.4, t => { const v = Math.sin(TAU * 587 * t) + 0.8 * Math.sin(TAU * 1381 * t) + 0.6 * Math.sin(TAU * 2213 * t) + 0.45 * Math.sin(TAU * 3571 * t); return v * 0.2 * Math.exp(-t * 13) + nz() * Math.exp(-t * 110) * 0.5; });
     B.tick = drum(0.035, (t, s) => { const w = nz(); s.a += (w - s.a) * 0.7; return (w - s.a) * Math.exp(-t * 140) * 0.6; });
     B.rim = drum(0.1, t => (Math.sin(Math.PI * 2 * 820 * t) * 0.6 + Math.sin(Math.PI * 2 * 1630 * t) * 0.3) * Math.exp(-t * 55) + nz() * Math.exp(-t * 200) * 0.3);
+    B.arcaneCrit = G.criticalSample(c);
     return (BUFS[sr] = B);
   }
 
@@ -278,11 +279,8 @@ G.audio = (function () {
       N(v, { ft: 'highpass', f: 2800, d: 0.025, vol: 0.07 });
       if (killStep >= 6) T(v, { f: f * 3, at: 0.02, d: 0.08, vol: 0.03, fixed: 1 });  // glitter on long streaks
     },
-    crit(v) {  // critical hit: bright metallic "shing" + snap + sub punch
-      N(v, { ft: 'highpass', f: 4500, d: 0.03, vol: 0.2 });
-      T(v, { f: 2637, f2: 3520, d: 0.16, vol: 0.06 }); T(v, { f: 3951, d: 0.1, vol: 0.035 });
-      T(v, { type: 'triangle', f: 1318, f2: 1760, d: 0.08, vol: 0.05 });
-      T(v, { f: 150, f2: 55, d: 0.09, vol: 0.28 });
+    crit(v) {  // user-selected Arcane Burst: exact one-hit sample, no retriggered synthesis
+      Smp(v, 'arcaneCrit', 0, 0.8);
     },
     burstReady(v) {  // 元素爆発 ready: two rising glints + airy shimmer
       Bell(v, 1568, 0, 0.5, 0.07, true); Bell(v, 2349, 0.08, 0.7, 0.08, true);
@@ -701,9 +699,9 @@ G.audio = (function () {
 
   const REV = { rockImpact: 0.3, rockThrow: 0.15, windBlast: 0.25, enemyCast: 0.35, enemyArrow: 0.12, arrow: 0.05, kill: 0.04, xp: 0.18, mora: 0.12, explosion: 0.2, bigExplosion: 0.3, burst: 0.35, burstRain: 0.3, levelup: 0.35,
     evolution: 0.4, chestReveal: 0.4, chestOpen: 0.2, star: 0.4, relic: 0.45, resonance: 0.5, bossRoar: 0.3, bossWarning: 0.3, bossDeath: 0.35,
-    victory: 0.45, defeat: 0.5, start: 0.3, ui: 0.05, uiHover: 0.03, hurt: 0.06, cryo: 0.3, shield: 0.3, reaction: 0.2, tornado: 0.2, crit: 0.08, burstReady: 0.35, revive: 0.45, beamCharge: 0.25, beam: 0.3, inhale: 0.25, roulette: 0.04 };
+    victory: 0.45, defeat: 0.5, start: 0.3, ui: 0.05, uiHover: 0.03, hurt: 0.06, cryo: 0.3, shield: 0.3, reaction: 0.2, tornado: 0.2, crit: 0, burstReady: 0.35, revive: 0.45, beamCharge: 0.25, beam: 0.3, inhale: 0.25, roulette: 0.04 };
   const LIMIT = { kill: 6, arrow: 4, arrowHit: 5, xp: 4, mora: 3, explosion: 4, bigExplosion: 2, hurt: 2, reaction: 5, enemyArrow: 3, enemyCast: 3,
-    pyro: 3, hydro: 3, cryo: 3, electro: 3, anemo: 3, geo: 3, rockImpact: 3, uiHover: 2, crit: 2, roulette: 2, beamCharge: 2, beam: 2, inhale: 2, star: 3 };
+    pyro: 3, hydro: 3, cryo: 3, electro: 3, anemo: 3, geo: 3, rockImpact: 3, uiHover: 2, crit: 3, roulette: 2, beamCharge: 2, beam: 2, inhale: 2, star: 3 };
   const GAP = { arrow: 45, arrowHit: 35, kill: 28, xp: 38, mora: 45, energy: 60, explosion: 60, bigExplosion: 120, hurt: 120, uiHover: 50, ui: 40,
     enemyArrow: 70, enemyCast: 90, rockImpact: 60, rockThrow: 80, pyro: 60, hydro: 60, cryo: 60, electro: 60, anemo: 60, geo: 60, reaction: 55,
     denied: 150, victory: 2000, defeat: 2000, start: 500, levelup: 200, evolution: 400, burst: 300, chestOpen: 250, bossWarning: 800, bossRoar: 600, comboUp: 80, star: 120, shield: 120, crit: 110, roulette: 45, burstReady: 800, revive: 1000, beamCharge: 300, beam: 250, inhale: 300 };
@@ -1348,7 +1346,7 @@ G.audio = (function () {
     G.bus.on('saveReset', () => applySettings());
     G.bus.on('burstReady', () => autoSfx('burstReady'));
     G.bus.on('revive', () => autoSfx('revive'));
-    // critical hits: a light "shing" layered on the hit (throttled; the table GAP/LIMIT keep it from spamming)
+    // critical hits: Arcane Burst layered on the hit (throttled; the table GAP/LIMIT keep it from spamming)
     G.bus.on('enemyHit', h => { if (h && h.crit && !h.reaction && ctx && ctx.state === 'running') sfx('crit', { x: h.enemy && h.enemy.x, y: h.enemy && h.enemy.y, vol: h.dmg > 0 && h.enemy && h.enemy.maxHp && h.dmg > h.enemy.maxHp * 0.3 ? 1 : 0.6 }); });
   }
 

@@ -98,6 +98,7 @@ G.EL = {
 /* ---------------- save data (localStorage, defensive) ---------------- */
 G.save = (function () {
   const KEY = 'mondo_survivor_save_v2';
+  const BACKUP_KEY = KEY + '_transfer_previous', TRANSFER_LIMIT = 5 * 1024 * 1024;
   function defaults() {
     return {
       version: 2,
@@ -150,9 +151,84 @@ G.save = (function () {
       throw new TypeError('Invalid progress');
     }
   }
+  // A portable backup contains the complete durable game save, not runtime
+  // objects, browser credentials or other sites' storage.
+  const pack = s => JSON.stringify({ game: 'Divinity Awake', format: 1, exportedAt: new Date().toISOString(), data: s });
+  function transferData(text) {
+    if (typeof text !== 'string' || text.length > TRANSFER_LIMIT) throw new TypeError('Invalid transfer size');
+    const parsed = JSON.parse(text);
+    const src = record(parsed) && parsed.game === 'Divinity Awake' && parsed.format === 1 ? parsed.data : null;
+    if (!record(src) || src.version !== defaults().version) throw new TypeError('Unsupported transfer');
+    // Reject malformed structures before merging, including nested prototype
+    // keys, nonfinite numbers and objects that the game would later treat as lists.
+    function safe(v, depth = 0) {
+      if (depth > 24) throw new TypeError('Nested transfer');
+      if (typeof v === 'number' && !Number.isFinite(v)) throw new TypeError('Invalid number');
+      if (v && typeof v === 'object') for (const k of Object.keys(v)) {
+        if (['__proto__', 'constructor', 'prototype'].includes(k)) throw new TypeError('Invalid key');
+        safe(v[k], depth + 1);
+      }
+    }
+    safe(src);
+    const base = defaults();
+    for (const k of Object.keys(base)) {
+      if (!Object.prototype.hasOwnProperty.call(src, k)) throw new TypeError('Incomplete transfer');
+    }
+    const next = deepMerge(base, src), n = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    const flags = v => record(v) && Object.values(v).every(x => typeof x === 'boolean' || n(x));
+    validateProgress(next);
+    if (!flags(next.unlocks) || !flags(next.cleared) || typeof next.tutorialSeen !== 'boolean') throw new TypeError('Invalid flags');
+    for (const k of ['chars','book','bookNew','codex']) if (next[k] !== undefined && !flags(next[k])) throw new TypeError('Invalid record');
+    const levels = v => record(v) && Object.values(v).every(n);
+    if (!levels(next.meta) || (next.metaC !== undefined && (!record(next.metaC) || !Object.values(next.metaC).every(levels)))) throw new TypeError('Invalid levels');
+    if (next.constellation !== undefined && !(n(next.constellation) || levels(next.constellation))) throw new TypeError('Invalid constellation');
+    if (next.stageRec !== undefined && (!record(next.stageRec) || !Object.values(next.stageRec).every(r =>
+      record(r) && ['runs','clears','best','kills'].every(k => n(r[k]))))) throw new TypeError('Invalid stage records');
+    if (next.uiSel !== undefined && (!record(next.uiSel) ||
+      (next.uiSel.char !== undefined && !Object.hasOwn(G.data.characters, next.uiSel.char)) ||
+      (next.uiSel.stage !== undefined && !Object.hasOwn(G.data.stages, next.uiSel.stage)))) throw new TypeError('Invalid selection');
+    for (const k of ['sfx','bgm','reducedFx','damageNumbers','showFps','vibrate']) {
+      if (next.settings[k] !== undefined && typeof next.settings[k] !== 'boolean') throw new TypeError('Invalid setting');
+    }
+    for (const k of ['sfxVolume','bgmVolume','screenShake']) if (!n(next.settings[k]) || next.settings[k] > 1) throw new TypeError('Invalid setting');
+    if (!['auto','on','off'].includes(next.settings.touchControls) ||
+      (next.settings.touchSize !== undefined && !['m','l'].includes(next.settings.touchSize))) throw new TypeError('Invalid touch setting');
+    const r = next.relics, slots = ['flower','plume','sands','goblet','circlet'];
+    const ids = new Set();
+    const eq = v => record(v) && Object.entries(v).every(([k,x]) => slots.includes(k) && (x === null || n(x)));
+    if (!eq(r.equipped) || (r.nextId !== undefined && !n(r.nextId)) ||
+      !r.owned.every(p => n(p.id) && !ids.has(p.id) && (ids.add(p.id), true) &&
+        [4,5].includes(p.rarity) && p.subs.length <= 4 && n(p.main.v) && p.subs.every(s => n(s.v))) ||
+      (r.presets !== undefined && (!record(r.presets) || !Object.values(r.presets).every(list =>
+        Array.isArray(list) && list.length <= 8 && list.every(p => record(p) && typeof p.name === 'string' && p.name.length <= 20 &&
+          eq(p.eq) && n(p.at)))))) throw new TypeError('Invalid relics');
+    return next;
+  }
+  function exportTransfer() {
+    if (status === 'unreadable') throw new Error('Unreadable save');
+    return pack(data);
+  }
+  function previousTransfer() {
+    try { const raw = localStorage.getItem(BACKUP_KEY); if (raw) { transferData(raw); return raw; } }
+    catch (_) { /* do not offer an unreadable rollback */ }
+    return null;
+  }
+  function importTransfer(text) {
+    // Only title/menu can replace a save; in-flight battles must not be lost.
+    if (G.scene !== 'title' || G.run) throw new Error('Import only from title');
+    const next = transferData(text);
+    // Keep the current progress as a local one-step undo. Failure to make the
+    // backup or persist the new save leaves the existing active save untouched.
+    const backup = status === 'unreadable' ? localStorage.getItem(KEY) : pack(data);
+    if (backup != null) localStorage.setItem(BACKUP_KEY, backup);
+    if (!persist(next)) throw new Error('Unable to store transfer');
+    data = next; setStatus('');
+    return next;
+  }
   return {
     get data() { return data; },
     get status() { return status; },
+    transferData, exportTransfer, previousTransfer, importTransfer, transferLimit: TRANSFER_LIMIT,
     load() {
       // The migration listener writes at boot. Do not replace an unreadable
       // save with defaults just because the player opened the game.
@@ -182,6 +258,7 @@ G.save = (function () {
     reset() {
       const next = defaults();
       if (!persist(next)) return false;
+      try { localStorage.removeItem(BACKUP_KEY); } catch (_) { }
       data = next; setStatus(''); G.bus.emit('saveReset'); return data;
     },
     defaults,
