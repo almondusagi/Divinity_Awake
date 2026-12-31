@@ -215,7 +215,7 @@ G.player = (function () {
     else if (p.rewardGuard > 0) {
       // A modest cyan halo at the feet communicates the brief protection
       // without confusing it with a shield or the longer burst bubble.
-      ctx.save(); ctx.globalAlpha = 0.25 + 0.6 * U.clamp(p.rewardGuard / 0.5, 0, 1);
+      ctx.save(); ctx.globalAlpha = 0.25 + 0.6 * U.clamp(p.rewardGuard, 0, 1);
       ctx.strokeStyle = '#bdf7ff'; ctx.lineWidth = 0.065;
       ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.03, 0.8, 0.35, 0, 0, U.TAU); ctx.stroke(); ctx.restore();
     }

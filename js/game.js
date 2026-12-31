@@ -54,8 +54,8 @@ G.game = (function () {
       G.input.clear();
       if (!R.pauses.size) {
         if (R.rewardGuardPending && !R.over && R.player.hp > 0) {
-          R.player.rewardGuard = 0.5;
-          R.player.invuln = Math.max(R.player.invuln || 0, 0.5);
+          R.player.rewardGuard = 1;
+          R.player.invuln = Math.max(R.player.invuln || 0, R.player.rewardGuard);
         }
         R.rewardGuardPending = false;
         G.bus.emit('pauseChange', false);
