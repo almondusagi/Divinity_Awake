@@ -1326,6 +1326,110 @@ G.progressionUI = (function () {
     const id = charId || (u && u.char) || 'amber';
     return C[id] ? id : 'amber';
   }
+  /** Zoom the SVG itself, not the page. Keep the point between the fingers
+      stationary while scaling; clamp to the map so every star remains reachable.
+      A drag/pinch must never turn into a node tap or a long-press inspector. */
+  function bindStarMapZoom(map, svg, controls) {
+    const W = 400, H = 300, MAX = 4;
+    let z = 1, vx = 0, vy = 0, gesturing = false, suppressUntil = 0;
+    const pointers = new Map();
+    const minus = controls.querySelector('[data-zoom="out"]');
+    const plus = controls.querySelector('[data-zoom="in"]');
+    const reset = controls.querySelector('[data-zoom="reset"]');
+    const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+    function apply() {
+      vx = clamp(vx, 0, W - W / z); vy = clamp(vy, 0, H - H / z);
+      svg.setAttribute('viewBox', [vx, vy, W / z, H / z].join(' '));
+      reset.textContent = Math.round(z * 100) + '%';
+      minus.disabled = z <= 1.001; plus.disabled = z >= MAX - 0.001;
+      map.classList.toggle('zoomed', z > 1.001);
+    }
+    function world(p) {
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return null;
+      const q = svg.createSVGPoint(); q.x = p.x; q.y = p.y;
+      return q.matrixTransform(matrix.inverse());
+    }
+    function change(next, from, to = from) {
+      const a = world(from), b = world(to);
+      if (!a || !b) return;
+      next = clamp(next, 1, MAX);
+      const ratio = z / next;
+      vx = a.x - (b.x - vx) * ratio; vy = a.y - (b.y - vy) * ratio; z = next;
+      apply();
+    }
+    function center() {
+      const r = svg.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    function buttonZoom(factor) { change(z * factor, center()); }
+    plus.addEventListener('click', () => buttonZoom(1.5));
+    minus.addEventListener('click', () => buttonZoom(1 / 1.5));
+    reset.addEventListener('click', () => { z = 1; vx = vy = 0; apply(); });
+    map.addEventListener('wheel', e => {
+      e.preventDefault();
+      change(z * Math.exp(-clamp(e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 160 : 1), -200, 200) * 0.0025),
+        { x: e.clientX, y: e.clientY });
+    }, { passive: false });
+    const point = e => ({ x: e.clientX, y: e.clientY });
+    const midpoint = (a,b) => ({ x: (a.x+b.x)/2, y: (a.y+b.y)/2 });
+    const distance = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+    function beginGesture() {
+      if (gesturing) return;
+      gesturing = true; map.classList.add('is-panning');
+      for (const [id, p] of pointers) {
+        // Existing long-press handlers listen on individual SVG nodes.
+        if (p.node) p.node.dispatchEvent(new PointerEvent('pointercancel', { pointerId: id, pointerType: p.type }));
+        try { map.setPointerCapture(id); } catch (_) { }
+      }
+    }
+    map.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      if (!pointers.size) { gesturing = false; suppressUntil = 0; }
+      if (pointers.size >= 2) { e.preventDefault(); e.stopPropagation(); return; }
+      const pos = point(e);
+      pointers.set(e.pointerId, { pos, start: pos, node:e.target.closest('[data-node]'), type:e.pointerType });
+      if (pointers.size === 2) { beginGesture(); e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    map.addEventListener('pointermove', e => {
+      const p = pointers.get(e.pointerId); if (!p) return;
+      const next = point(e), previous = p.pos;
+      if (pointers.size === 2) {
+        const other = [...pointers.values()].find(v => v !== p).pos;
+        const oldMid = midpoint(previous, other), newMid = midpoint(next, other);
+        const factor = distance(next, other) / Math.max(1, distance(previous, other));
+        beginGesture(); change(z * factor, oldMid, newMid);
+      } else {
+        if (!gesturing && distance(next, p.start) > 6) beginGesture();
+        if (gesturing) change(z, previous, next);
+      }
+      p.pos = next;
+      if (gesturing) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    function end(e) {
+      // Synthetic cancels above only disarm inspect.js; they are not touch ends.
+      if (e.type === 'pointercancel' && !e.isTrusted) return;
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId);
+      if (gesturing) { suppressUntil = performance.now() + 350; e.preventDefault(); e.stopPropagation(); }
+      if (!pointers.size) { gesturing = false; map.classList.remove('is-panning'); }
+    }
+    map.addEventListener('pointerup', end, true);
+    map.addEventListener('pointercancel', end, true);
+    map.addEventListener('lostpointercapture', e => {
+      if (e.target === map && pointers.has(e.pointerId)) { pointers.delete(e.pointerId); if (!pointers.size) { gesturing = false; map.classList.remove('is-panning'); } }
+    });
+    // A mouse leaving the map before the drag threshold should not leave a
+    // stale pointer behind. Captured drags continue beyond the map edge.
+    map.addEventListener('pointerleave', e => { if (!gesturing && e.pointerType === 'mouse') pointers.delete(e.pointerId); });
+    map.addEventListener('click', e => {
+      if (e.detail && (gesturing || performance.now() < suppressUntil)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    map.addEventListener('contextmenu', e => {
+      if (gesturing || performance.now() < suppressUntil) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    apply();
+  }
+
   function renderMeta(container, charId) {
     ensureCss();
     const S = G.save.data;
@@ -1336,9 +1440,13 @@ G.progressionUI = (function () {
     container.innerHTML = '';
     const root = document.createElement('div'); root.className = 'pg-panel pg-metap';
     root.innerHTML = `<div class="pg-ph"><h3>天賦の星図 <small class="pg-who" style="--c:${elCol}"><img src="assets/icon_${CH.portrait || cid}.webp" alt="">${CH.name}</small></h3><span class="st-prog"></span><span class="pg-purse"></span>
-        <div class="st-modes" role="group" aria-label="強化の表示">
+        <div class="st-header-tools"><div class="st-zoom" role="group" aria-label="星図の拡大縮小">
+          <button type="button" data-zoom="out" aria-label="星図を縮小" title="縮小">−</button>
+          <button type="button" data-zoom="reset" aria-label="星図の拡大率をリセット" title="全体表示に戻す">100%</button>
+          <button type="button" data-zoom="in" aria-label="星図を拡大" title="拡大">＋</button>
+        </div><div class="st-modes" role="group" aria-label="強化の表示">
           <button type="button" data-view="map">星図</button><button type="button" data-view="list">一覧</button>
-        </div></div>
+        </div></div></div>
       <div class="st-wrap"><div class="st-map"><svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid meet"></svg></div>
         <div class="st-info" aria-live="polite"></div><div class="st-list"></div></div>`;
     container.append(root);
@@ -1349,11 +1457,12 @@ G.progressionUI = (function () {
     const costOf = k => G.data.metaCost(k, lvOf(k), cid);
     const state = k => { const d = DEF(k), l = lvOf(k); if (l >= d.max) return 'max'; if (!open(k)) return 'locked'; return (S.mora || 0) >= costOf(k) ? 'can' : 'open'; };
     let sel = keys.find(k => state(k) === 'can') || keys.find(k => state(k) === 'open') || keys[0];
-    const list = root.querySelector('.st-list'), modes = root.querySelectorAll('.st-modes button');
+    const list = root.querySelector('.st-list'), modes = root.querySelectorAll('.st-modes button'), zoomControls = root.querySelector('.st-zoom');
+    bindStarMapZoom(map, svg, zoomControls);
     function view(mode) {
       root.classList.toggle('is-list', mode === 'list');
       modes.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === mode)));
-      map.hidden = mode !== 'map'; list.hidden = mode !== 'list';
+      map.hidden = mode !== 'map'; list.hidden = mode !== 'list'; zoomControls.hidden = mode !== 'map';
     }
     modes.forEach(b => b.addEventListener('click', () => {
       metaView = b.dataset.view; view(metaView);

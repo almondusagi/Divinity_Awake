@@ -1804,3 +1804,22 @@ body.reduced-fx .tab-glow { transition: none; }
   .growth-screen .pg-metap:not(.is-list) .st-wrap, .growth-screen .pg-consp .pg-cons { grid-template-columns: 1fr; }
   .growth-screen .pg-metap .st-list { grid-template-columns: 1fr; }
 }
+
+/* Pinch/drag acts on the constellation's map, never on the entire page. */
+.pg-metap .st-map, .pg-metap .st-map svg { touch-action: none; }
+.pg-metap .st-map svg { overflow: hidden; cursor: grab; }
+.pg-metap .st-map.is-panning svg, .pg-metap .st-map.is-panning .st-node { cursor: grabbing; }
+.pg-metap .st-header-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.pg-metap .st-zoom { display: flex; align-items: center; background: #0b192b; border: 1px solid #d3bc8e44; border-radius: 12px; padding: 2px; gap: 1px; }
+.pg-metap .st-zoom[hidden] { display: none; }
+.pg-metap .st-zoom button { height: 42px; min-width: 42px; padding: 3px 6px; background: #ffffff0b; border: 0; color: #fff4d6; border-radius: 8px; font-size: 19px; font-weight: 900; }
+.pg-metap .st-zoom button[data-zoom=reset] { min-width: 52px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pg-metap .st-zoom button:disabled { opacity: .35; cursor: default; }
+.pg-metap .st-zoom button:not(:disabled):is(:hover,:focus-visible) { background: #ffffff22; outline: 2px solid #ffe9bb; outline-offset: -2px; }
+.pg-metap .st-header-tools .st-modes { margin-left: 0; }
+@media (max-width:1160px),(max-height:520px) {
+  .pg-metap .st-header-tools { grid-column: 2; grid-row: 1 / 3; align-self: center; gap: 3px; }
+  .pg-metap .st-zoom { padding: 1px; }
+  .pg-metap .st-zoom button { height: 42px; min-width: 40px; }
+  .pg-metap .st-zoom button[data-zoom=reset] { min-width: 48px; }
+}

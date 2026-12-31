@@ -541,7 +541,7 @@ G.screens = (function () {
       el('img', { class: 'growth-portrait', src: icon(ch.portrait || selChar), alt: '' }),
       el('h2', null, ch.name + 'の育成', el('small', null, 'GROWTH')),
       el('div', { class: 'sp' }), purse);
-    const controls = [['meta', '星図'], ['const', '命ノ星座']].map(([key, label]) => {
+    const controls = [['meta', '天賦'], ['const', '命ノ星座']].map(([key, label]) => {
       const b = el('button', { class: 'tab', type: 'button', role: 'tab', id: 'growth-' + key, 'data-tab': key,
         'aria-controls': body.id, 'aria-selected': 'false' }, label);
       b.addEventListener('click', () => {
