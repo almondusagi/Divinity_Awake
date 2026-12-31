@@ -44,7 +44,23 @@ G.game = (function () {
       return R;
     },
     pause(reason) { if (G.run) { G.run.pauses.add(reason); G.bus.emit('pauseChange', true); } },
-    resume(reason) { if (G.run) { G.run.pauses.delete(reason); G.input.clear(); if (!G.run.pauses.size) G.bus.emit('pauseChange', false); } },
+    resume(reason) {
+      const R = G.run; if (!R) return;
+      const removed = R.pauses.delete(reason);
+      // Only completing a real reward dialog earns protection, never simply
+      // pressing pause/resume. If another pause is stacked, wait until the
+      // simulation actually resumes so the full window is available.
+      if (removed && (reason === 'levelup' || reason === 'chest')) R.rewardGuardPending = true;
+      G.input.clear();
+      if (!R.pauses.size) {
+        if (R.rewardGuardPending && !R.over && R.player.hp > 0) {
+          R.player.rewardGuard = 0.5;
+          R.player.invuln = Math.max(R.player.invuln || 0, 0.5);
+        }
+        R.rewardGuardPending = false;
+        G.bus.emit('pauseChange', false);
+      }
+    },
     isPaused() { return !G.run || G.run.pauses.size > 0; },
 
     /** one fixed simulation step */

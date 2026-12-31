@@ -16,7 +16,7 @@ G.player = (function () {
       x: 0, y: 0, vx: 0, vy: 0, face: { x: 0, y: 1 }, aim: { x: 0, y: 1 },
       hp: ch.hp, maxHp: ch.hp, shield: 0, shieldMax: 0, shieldTime: 0,
       energy: 0, level: 1, xp: 0, xpNeed: G.data.xpNeed(1),
-      invuln: 0, flash: 0, anim: { state: 'idle', t: 0, lock: 0 },
+      invuln: 0, rewardGuard: 0, flash: 0, anim: { state: 'idle', t: 0, lock: 0 },
       skillCd: 0, burstCd: 0, revived: false, moving: false, hurtTimer: 0,
       r: 0.38, h: 2.25,
     };
@@ -64,6 +64,7 @@ G.player = (function () {
     if (p.anim.lock > 0) p.anim.lock -= dt;
     else { const st = moving ? 'walk' : 'idle'; if (p.anim.state !== st) { p.anim.state = st; p.anim.t = 0; } }
     if (p.invuln > 0) p.invuln -= dt;
+    if (p.rewardGuard > 0) p.rewardGuard = Math.max(0, p.rewardGuard - dt);
     if (p.burstGuard > 0) p.burstGuard -= dt;
     if (p.flash > 0) p.flash -= dt * 6;
     if (p.hurtTimer > 0) p.hurtTimer -= dt;
@@ -211,6 +212,13 @@ G.player = (function () {
     drawBody(ctx, vis.body, lean);
     orb(true);
     if (p.burstGuard > 0) drawGuard(ctx, p, el, t);
+    else if (p.rewardGuard > 0) {
+      // A modest cyan halo at the feet communicates the brief protection
+      // without confusing it with a shield or the longer burst bubble.
+      ctx.save(); ctx.globalAlpha = 0.25 + 0.6 * U.clamp(p.rewardGuard / 0.5, 0, 1);
+      ctx.strokeStyle = '#bdf7ff'; ctx.lineWidth = 0.065;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.03, 0.8, 0.35, 0, 0, U.TAU); ctx.stroke(); ctx.restore();
+    }
     // 狙い撃ち wind-up: a hot glow gathers at the bow
     const cw = R.wstate && R.wstate.chargeWind;
     if (cw > 0) {
