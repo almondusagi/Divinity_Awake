@@ -15,7 +15,7 @@ G.hud = (function () {
   /* ---------- safe-area probe ---------- */
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-    'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    'padding:var(--safe-t,0px) var(--safe-r,0px) var(--safe-b,0px) var(--safe-l,0px)';
   document.body.append(probe);
   const layer = document.createElement('div'); layer.id = 'hudfx'; document.body.append(layer);
   // The world intentionally drops to DPR 1 on mobile to preserve frame rate.
@@ -53,9 +53,7 @@ G.hud = (function () {
     const cs = getComputedStyle(probe);
     safe.t = parseFloat(cs.paddingTop) || 0; safe.r = parseFloat(cs.paddingRight) || 0;
     safe.b = parseFloat(cs.paddingBottom) || 0; safe.l = parseFloat(cs.paddingLeft) || 0;
-    // The portrait wrapper already positions the iframe inside the device safe
-    // area. Some mobile browsers still expose the outer insets to the iframe.
-    if (window.__MONDO_EMBED) safe.t = safe.r = safe.b = safe.l = 0;
+    // In the rotated iframe these variables are mapped by the parent.
   }
   function px(n) { return Math.max(9, Math.round(n)) + 'px '; }
   function layout(ctx) {
@@ -788,6 +786,7 @@ G.hud = (function () {
   G.bus.on('scene', s => { if (s !== 'run') layer.innerHTML = ''; });
   G.bus.on('runEnd', () => { layer.replaceChildren(); st.denied = st.hint = null; });
   addEventListener('resize', () => { lw = -1; });
+  addEventListener('mondo-safe-area', () => { lw = -1; V.resizeId = (V.resizeId || 0) + 1; });
 
   return { draw: drawOverlay, layer, slotRect, pop };
 })();

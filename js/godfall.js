@@ -22,7 +22,7 @@ G.godfall = (function () {
     if (cssDone) return; cssDone = true;
     const s = document.createElement('style'); s.id = 'godfall-css';
     s.textContent = `
-.gf-telop{position:absolute;left:50%;bottom:calc(10% + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(840px,68vw);
+.gf-telop{position:absolute;left:50%;bottom:calc(10% + var(--safe-b,0px));transform:translateX(-50%);width:min(840px,68vw);
   box-sizing:border-box;text-align:center;padding:13px 44px 15px;pointer-events:none;
   background:linear-gradient(90deg,rgba(5,8,16,0),rgba(5,8,16,.8) 16%,rgba(5,8,16,.8) 84%,rgba(5,8,16,0));animation:gfIn .55s ease-out both}
 .gf-telop::before,.gf-telop::after{content:'';position:absolute;left:14%;right:14%;height:1px;background:linear-gradient(90deg,transparent,rgba(240,214,160,.6),transparent)}
@@ -40,7 +40,7 @@ G.godfall = (function () {
 @keyframes gfCh{from{opacity:0;transform:translateY(4px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
 .bn-big.fall .bk{color:#c6d6ea}.bn-big.fall .bt{color:#eef3fa;text-shadow:0 0 18px #6f8fba,0 2px 4px #000}.bn-big.fall .bd{color:#dfe8f4}
 .bn-big.fall .glow{background:#4f6d9a66}
-@media (max-height:460px){.gf-telop{bottom:calc(17% + env(safe-area-inset-bottom,0px));width:min(560px,52vw);padding:9px 26px 11px}.gf-telop .tx{font-size:clamp(13px,4.3vh,18px);line-height:1.55}.gf-telop .nm{font-size:10px;margin-bottom:6px}}
+@media (max-height:460px){.gf-telop{bottom:calc(17% + var(--safe-b,0px));width:min(560px,52vw);padding:9px 26px 11px}.gf-telop .tx{font-size:clamp(13px,4.3vh,18px);line-height:1.55}.gf-telop .nm{font-size:10px;margin-bottom:6px}}
 @media (prefers-reduced-motion:reduce){.gf-telop .tx span{animation-duration:.01s}}`;
     document.head.append(s);
   }

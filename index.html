@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800;900&family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=20261231scroll">
+<link rel="stylesheet" href="css/style.css?v=20261231viewport">
 </head>
 <body>
 <script>
@@ -25,7 +25,27 @@
    behaves exactly like real landscape. The outer page does not boot its own game in this mode. */
 (function () {
   var q = location.search || '';
-  if (/[?&]embed=1/.test(q)) { window.__MONDO_EMBED = true; document.documentElement.classList.add('embed'); return; }
+  var sameOrigin = location.protocol === 'file:' || location.origin === 'null' ? '*' : location.origin;
+  function sameSenderOrigin(e) { return e.origin === location.origin || (location.protocol === 'file:' && (e.origin === 'null' || e.origin === 'file://')); }
+  if (/[?&]embed=1/.test(q)) {
+    window.__MONDO_EMBED = true;
+    document.documentElement.classList.add('embed');
+    // Safe insets are sent in the child's logical orientation by the wrapper.
+    // The background fills the entire visible viewport; only controls inset.
+    var previousSafe = '';
+    addEventListener('message', function (e) {
+      if (e.source !== parent || !sameSenderOrigin(e) || !e.data || e.data.type !== 'mondo-safe-area') return;
+      var a = e.data.insets;
+      if (!Array.isArray(a) || a.length !== 4 || a.some(function (n) { return typeof n !== 'number' || !isFinite(n) || n < 0 || n > 160; })) return;
+      var key = a.join(',');
+      if (key === previousSafe) return;
+      previousSafe = key;
+      ['t','r','b','l'].forEach(function (side, i) { document.documentElement.style.setProperty('--safe-' + side, a[i] + 'px'); });
+      dispatchEvent(new Event('mondo-safe-area'));
+    });
+    if (parent !== window) parent.postMessage({ type:'mondo-safe-ready' }, sameOrigin);
+    return;
+  }
   var touch = false; try { touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window; } catch (e) { }
   if (!touch || innerHeight <= innerWidth) return;
   window.__MONDO_WRAP = true;
@@ -34,7 +54,7 @@
   var css = document.createElement('style');
   css.textContent = 'html,body{margin:0;height:100%;overflow:hidden;background:#0b1422;overscroll-behavior:none;touch-action:none}' +
     '#game,#ui,#touch,#rotate{display:none!important}' +
-    '#rw{position:fixed;left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);overflow:hidden}' +
+    '#rw{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}' +
     '#rw iframe{position:absolute;left:0;top:0;border:0;display:block;transform-origin:0 0;background:#0b1422}';
   document.head.appendChild(css);
   var sep = q ? '&' : '?';
@@ -43,18 +63,60 @@
     var f = document.createElement('iframe');
     f.src = location.pathname + q + sep + 'embed=1';
     f.setAttribute('allow', 'autoplay; fullscreen'); f.setAttribute('title', 'ディヴィニティ・アウェイク');
+    // Measure environmental insets without shrinking the iframe. A notch or
+    // home indicator in portrait corresponds to a left/right inset after rotation.
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;inset:0;width:0;height:0;' +
+      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe);
     box.appendChild(f); document.body.appendChild(box);
+    function sendSafe(insets) {
+      if (f.contentWindow) f.contentWindow.postMessage({ type:'mondo-safe-area', insets:insets }, sameOrigin);
+    }
     function lay() {
-      var w = box.clientWidth, h = box.clientHeight;
-      if (w >= h) { f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'none'; return; }
-      f.style.width = h + 'px'; f.style.height = w + 'px';
-      f.style.transform = flip ? 'translateY(' + h + 'px) rotate(-90deg)' : 'translateX(' + w + 'px) rotate(90deg)';
+      var vv = window.visualViewport, w = Math.round(vv && vv.width > 0 ? vv.width : innerWidth),
+        h = Math.round(vv && vv.height > 0 ? vv.height : innerHeight);
+      if (w <= 0 || h <= 0) return;
+      // iOS can change its visible area independently of the layout viewport
+      // (toolbars, orientation changes, in-app browser). Match the actual area.
+      box.style.left = (vv ? vv.offsetLeft : 0) + 'px';
+      box.style.top = (vv ? vv.offsetTop : 0) + 'px';
+      box.style.width = w + 'px'; box.style.height = h + 'px';
+      var cs = getComputedStyle(probe);
+      function inset(n) { return Math.min(160, Math.max(0, parseFloat(n) || 0)); }
+      var t = inset(cs.paddingTop), r = inset(cs.paddingRight), b = inset(cs.paddingBottom), l = inset(cs.paddingLeft);
+      // Remove portions that the visual viewport already excludes.
+      if (vv) {
+        l = Math.max(0, l - vv.offsetLeft); t = Math.max(0, t - vv.offsetTop);
+        r = Math.max(0, r - Math.max(0, innerWidth - vv.offsetLeft - w));
+        b = Math.max(0, b - Math.max(0, innerHeight - vv.offsetTop - h));
+      }
+      if (w >= h) {
+        f.style.width = w + 'px'; f.style.height = h + 'px'; f.style.transform = 'none';
+        sendSafe([t,r,b,l]);
+      } else {
+        f.style.width = h + 'px'; f.style.height = w + 'px';
+        f.style.transform = flip ? 'translateY(' + h + 'px) rotate(-90deg)' : 'translateX(' + w + 'px) rotate(90deg)';
+        sendSafe(flip ? [l,t,r,b] : [r,b,l,t]);
+      }
+    }
+    // Coalesce bursts of resize events. Retry after Safari settles on the
+    // new orientation; no reload, session reset or save changes.
+    var queued = false;
+    function requestLay() {
+      if (queued) return;
+      queued = true; requestAnimationFrame(function () { queued = false; lay(); });
     }
     window.__mondoSetRot = function (v) { flip = v ? 1 : 0; try { localStorage.setItem(ROT_KEY, String(flip)); } catch (e) { } lay(); };
     window.__mondoGetRot = function () { return flip; };
+    addEventListener('message', function (e) {
+      if (e.source === f.contentWindow && sameSenderOrigin(e) && e.data && e.data.type === 'mondo-safe-ready') lay();
+    });
+    f.addEventListener('load', lay);
     lay();
-    addEventListener('resize', lay); addEventListener('orientationchange', function () { setTimeout(lay, 250); });
-    if (window.visualViewport) visualViewport.addEventListener('resize', lay);
+    addEventListener('resize', requestLay);
+    addEventListener('orientationchange', function () { requestLay(); setTimeout(requestLay, 120); setTimeout(requestLay, 350); setTimeout(requestLay, 650); });
+    if (window.visualViewport) { visualViewport.addEventListener('resize', requestLay); visualViewport.addEventListener('scroll', requestLay); }
     document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
   }
   if (document.body) build(); else document.addEventListener('DOMContentLoaded', build);
@@ -90,10 +152,10 @@
 <script src="js/upgrades.js"></script>
 <script src="js/relics.js"></script>
 <script src="js/game.js"></script>
-<script src="js/hud.js?v=20261231ui"></script>
-<script src="js/godfall.js"></script>
+<script src="js/hud.js?v=20261231viewport"></script>
+<script src="js/godfall.js?v=20261231viewport"></script>
 <script src="js/ui.js?v=20261231scroll"></script>
-<script src="js/levelup.js?v=20261231zoom"></script>
+<script src="js/levelup.js?v=20261231viewport"></script>
 <script src="js/backdrop.js"></script>
 <script src="js/unlocks.js"></script>
 <script src="js/skillbook.js"></script>

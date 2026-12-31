@@ -76,7 +76,7 @@ G.progressionUI = (function () {
   const CSS = `
 .pg-ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;
   background:radial-gradient(ellipse at 50% 45%,#16384acc 0,#07141bee 70%);font-family:var(--font,sans-serif);color:#fff4d6;z-index:30;
-  padding:calc(8px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
+  padding:calc(8px + var(--safe-t,0px)) calc(12px + var(--safe-r,0px)) calc(8px + var(--safe-b,0px)) calc(12px + var(--safe-l,0px))}
 .pg-ov.closing{animation:pgFade .2s ease-in forwards}
 @keyframes pgFade{to{opacity:0}}
 .pg-rays{position:absolute;left:50%;top:40%;width:170vmax;height:170vmax;margin:-85vmax 0 0 -85vmax;pointer-events:none;opacity:.22;
@@ -158,7 +158,7 @@ G.progressionUI = (function () {
   radial-gradient(1.5px 1.5px at 10% 70%,#fff,transparent),radial-gradient(1px 1px at 30% 12%,#fff,transparent),radial-gradient(1px 1px at 92% 35%,#fff,transparent);
   background-size:320px 240px;animation:pgTwinkle 3s ease-in-out infinite alternate;opacity:.8}
 @keyframes pgTwinkle{to{opacity:.35}}
-.pg-tier{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;font-weight:900;font-size:clamp(16px,3.4vh,24px);letter-spacing:.1em;
+.pg-tier{position:absolute;top:calc(10px + var(--safe-t,0px));left:0;right:0;text-align:center;font-weight:900;font-size:clamp(16px,3.4vh,24px);letter-spacing:.1em;
   color:#fff4d6;text-shadow:0 0 12px var(--tc,#6fb7ff),0 2px 0 #0009;animation:pgUp .3s both}
 .pg-box{position:absolute;left:50%;top:52%;width:clamp(110px,26vh,200px);aspect-ratio:1;transform:translate(-50%,-50%);animation:pgDrop .5s cubic-bezier(.3,1.5,.5,1) both}
 .pg-box img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 20px var(--tc,#6fb7ff))}
@@ -199,9 +199,9 @@ G.progressionUI = (function () {
 .pg-mora img{width:1.3em;height:1.3em}
 .pg-coin{position:absolute;width:clamp(22px,5vh,36px);height:clamp(22px,5vh,36px);pointer-events:none;animation:pgCoin var(--t,1.2s) cubic-bezier(.2,.7,.5,1) forwards}
 @keyframes pgCoin{0%{transform:translate(0,0) rotate(0);opacity:1}60%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r,360deg));opacity:0}}
-.pg-close{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:0;right:0;display:flex;justify-content:center;opacity:0;pointer-events:none}
+.pg-close{position:absolute;bottom:calc(12px + var(--safe-b,0px));left:0;right:0;display:flex;justify-content:center;opacity:0;pointer-events:none}
 .pg-close.show{opacity:1;pointer-events:auto;animation:pgUp .25s both}
-.pg-skip{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));font-size:12px;font-weight:800;color:#fff9;padding:4px 10px;border:1px solid #fff4;border-radius:99px}
+.pg-skip{position:absolute;right:calc(14px + var(--safe-r,0px));top:calc(10px + var(--safe-t,0px));font-size:12px;font-weight:800;color:#fff9;padding:4px 10px;border:1px solid #fff4;border-radius:99px}
 /* ---- home panels ---- */
 .pg-panel{font-family:var(--font,sans-serif);color:#fff4d6;width:100%;max-height:100%;overflow:auto;-webkit-overflow-scrolling:touch;padding:4px 2px 10px;touch-action:pan-y}
 .pg-ph{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 2px 10px}
@@ -337,7 +337,7 @@ G.progressionUI = (function () {
 .pg-relicp .pg-rp:not(.empty) {padding-top:13px}
 .pg-relicp .pg-inv {grid-template-columns:repeat(auto-fill,minmax(86px,1fr))}
 .pg-rdet .pg-btn:focus-visible,.pg-relicp button:focus-visible,.pg-relic-reveal button:focus-visible {outline:2px solid #fff1bd;outline-offset:2px}
-.pg-ov.pg-relic-reveal .pg-reveal {align-items:stretch;width:min(95vw,928px,calc(100vw - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));gap:clamp(6px,1.35vw,16px);margin-top:-10px}
+.pg-ov.pg-relic-reveal .pg-reveal {align-items:stretch;width:min(95vw,928px,calc(100vw - 32px - var(--safe-l,0px) - var(--safe-r,0px)));gap:clamp(6px,1.35vw,16px);margin-top:-10px}
 .pg-ov.pg-chest.pg-relic-reveal .pg-slot {flex:1;min-width:0;width:auto}
 .pg-ov.pg-chest.pg-relic-reveal .pg-slot .pg-card {height:100%;min-height:0}
 .pg-ov.pg-relic-reveal .pg-card .pg-top {height:clamp(66px,15vh,112px)}
@@ -372,7 +372,7 @@ G.progressionUI = (function () {
 }
 .pg-empty{grid-column:1/-1;padding:18px;text-align:center;color:#fff9;font-weight:700;font-size:13px}
 @media (max-height:480px){
-  .pg-ov{justify-content:flex-start;padding-top:calc(4px + env(safe-area-inset-top,0px))}
+  .pg-ov{justify-content:flex-start;padding-top:calc(4px + var(--safe-t,0px))}
   .pg-card{min-height:0;height:min(262px,66vh)}
   .pg-card .pg-top{height:34%}
   .pg-desc{font-size:11.5px;line-height:1.3}
@@ -387,7 +387,7 @@ G.progressionUI = (function () {
   .pg-tier{top:6px;font-size:16px}
   .pg-slot .pg-card{height:min(236px,60vh);min-height:0}
   .pg-reveal{margin-top:0}
-  .pg-mora{position:absolute;right:calc(20px + env(safe-area-inset-right,0px));bottom:10px;margin:0;font-size:24px}
+  .pg-mora{position:absolute;right:calc(20px + var(--safe-r,0px));bottom:10px;margin:0;font-size:24px}
   .pg-close{bottom:6px}
 }
 @media (max-width:560px){ .pg-eq{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px} .pg-rp .pg-rs{font-size:10px} }
@@ -401,7 +401,7 @@ G.progressionUI = (function () {
 .pg-ov.chain .pg-lvtitle h2{filter:hue-rotate(var(--chainHue,0deg)) drop-shadow(0 0 18px #ff7a3d) drop-shadow(0 3px 0 #7a3a0a)}
 .pg-ov.chain .pg-rays{opacity:.34;animation-duration:9s}
 .pg-more{display:inline-block;margin-left:10px;padding:0 9px;border-radius:99px;background:#ff5a4d;color:#fff;font-size:.85em;animation:pgPulse .5s ease-in-out infinite alternate}
-.pg-build-mini{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:min(46vw,520px);display:flex;flex-direction:column;gap:4px;pointer-events:none;opacity:.95;animation:pgUp .3s .4s both}
+.pg-build-mini{position:absolute;left:calc(10px + var(--safe-l,0px));bottom:calc(8px + var(--safe-b,0px));max-width:min(46vw,520px);display:flex;flex-direction:column;gap:4px;pointer-events:none;opacity:.95;animation:pgUp .3s .4s both}
 .pg-brow{display:flex;flex-wrap:wrap;gap:4px}
 .pg-bi{--rc:#6fb7ff;position:relative;width:40px;height:40px;border-radius:9px;background:#0b1a24d9;box-shadow:0 0 0 1.5px var(--rc)}
 .pg-bi.r4{--rc:#c28bff}.pg-bi.evo,.pg-bi.r5{--rc:#ffc34a;box-shadow:0 0 0 2px #ffc34a,0 0 10px #ffb347}
@@ -489,7 +489,7 @@ G.progressionUI = (function () {
 .pg-pickring{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:4px solid var(--rc);box-shadow:0 0 20px var(--rc),inset 0 0 12px var(--rc);pointer-events:none;z-index:6;animation:pgRing .5s ease-out forwards}
 @keyframes pgRing{from{transform:scale(.4);opacity:1}to{transform:scale(8);opacity:0}}
 .pg-ov.gold .pg-rays{background:repeating-conic-gradient(from 0deg,#ffe07a 0 5deg,transparent 5deg 12deg);opacity:.42;animation-duration:10s}
-.pg-goldban{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(18px + env(safe-area-inset-right,0px));z-index:7;padding:6px 14px;border-radius:10px;font-weight:900;font-size:clamp(14px,2.8vh,20px);
+.pg-goldban{position:absolute;top:calc(12px + var(--safe-t,0px));right:calc(18px + var(--safe-r,0px));z-index:7;padding:6px 14px;border-radius:10px;font-weight:900;font-size:clamp(14px,2.8vh,20px);
   background:linear-gradient(90deg,#b8761a,#fff3b0,#ffc34a);color:#4a2a05;box-shadow:0 0 22px #ffd24a,0 4px 0 #7a3a0a;pointer-events:none;animation:pgGoldBan 2s ease-out forwards}
 @keyframes pgGoldBan{0%{transform:scale(2.5) rotate(-12deg);opacity:0}12%{transform:scale(1) rotate(6deg);opacity:1}80%{opacity:1}100%{transform:rotate(6deg) translateY(-10px);opacity:0}}
 /* ---- v3: chest tiers, colour-changing meteor, slot machine ---- */
@@ -614,7 +614,7 @@ G.progressionUI = (function () {
 .pg-qmark{font-size:clamp(54px,13vh,96px);font-weight:900;color:#fff;text-shadow:0 0 18px #c28bff,0 0 36px #ffe07a,0 4px 0 #3a2270;animation:pgPulse .7s ease-in-out infinite alternate}
 .pg-choice{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:default;
   background:radial-gradient(ellipse at 50% 52%,#3a2a6ae6 0,#07081af2 75%);animation:pgFadeIn .25s both;
-  padding:calc(8px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(12px + env(safe-area-inset-left,0px))}
+  padding:calc(8px + var(--safe-t,0px)) calc(12px + var(--safe-r,0px)) calc(8px + var(--safe-b,0px)) calc(12px + var(--safe-l,0px))}
 .pg-choice.out{animation:pgFade .3s ease-in forwards;pointer-events:none}
 .pg-choice-title{text-align:center;font-weight:900;font-size:clamp(24px,5.4vh,44px);line-height:1.1;margin-bottom:clamp(6px,2vh,16px);
   background:linear-gradient(180deg,#fffbe8 10%,#ffe07a 50%,#ff9d3c 95%);-webkit-background-clip:text;background-clip:text;color:transparent;
@@ -646,7 +646,7 @@ G.progressionUI = (function () {
 .pg-build-mini .pg-brow {flex-wrap:nowrap;max-width:100%}
 .pg-build-mini .pg-bi {min-width:0}
 .pg-next-slot {display:grid;place-items:center;color:#ffe2a6;font-weight:900;font-size:18px;border:1px dashed #ffde9480;box-shadow:none;background:#121c34aa}
-.pg-lvup .pg-build-mini {max-width:min(32vw,440px);bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.pg-lvup .pg-build-mini {max-width:min(32vw,440px);bottom:calc(10px + var(--safe-b,0px))}
 .pg-lvup .pg-build-mini .pg-recs {max-height:50px;overflow:hidden}
 .pg-cards.ready:not(.picked) .pg-card.sel,.pg-cards.ready:not(.picked) .pg-card:hover {transform:translateY(-3px)}
 .pg-ov .pg-skip {background:#101d33e8;color:#fff4d6;min-height:44px;cursor:pointer;z-index:5}
@@ -658,12 +658,12 @@ G.progressionUI = (function () {
 .pg-ov.still.closing {visibility:hidden}
 .pg-ov.still .pg-card:is(:hover,.sel) {transform:none}
 @media (max-height:520px) {
-  .pg-ov.pg-lvup {padding:calc(6px + env(safe-area-inset-top,0px)) 10px calc(5px + env(safe-area-inset-bottom,0px));justify-content:center}
+  .pg-ov.pg-lvup {padding:calc(6px + var(--safe-t,0px)) 10px calc(5px + var(--safe-b,0px));justify-content:center}
   .pg-ov .pg-lvtitle {display:flex;align-items:center;gap:12px;margin-bottom:9px}
   .pg-ov .pg-lvtitle h2 {font-size:clamp(22px,6.6vh,30px)}
   .pg-ov .pg-lvtitle .pg-lvnum {font-size:13px;margin:0}
-  .pg-ov .pg-cards {gap:clamp(8px,1.6vw,16px);max-width:calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))}
-  .pg-ov .pg-cards .pg-card {width:min(27vw,222px);height:min(296px,calc(100vh - 107px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));min-height:0}
+  .pg-ov .pg-cards {gap:clamp(8px,1.6vw,16px);max-width:calc(100vw - 24px - var(--safe-l,0px) - var(--safe-r,0px))}
+  .pg-ov .pg-cards .pg-card {width:min(27vw,222px);height:min(296px,calc(100vh - 107px - var(--safe-t,0px) - var(--safe-b,0px)));min-height:0}
   .pg-ov .pg-cards:has(> .pg-card:nth-child(4)) .pg-card {width:22vw}
   .pg-ov .pg-card .pg-top {height:33%}
   .pg-ov .pg-card .pg-body {padding:5px 7px;gap:3px}
@@ -678,10 +678,10 @@ G.progressionUI = (function () {
   .pg-choice .pg-choice-title small {font-size:12px}
   .pg-choice .pg-choice-note {margin-top:9px;font-size:12px}
   .pg-ov .pg-skip {top:3px;border:none;background:transparent}
-  .pg-ov .pg-close {bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+  .pg-ov .pg-close {bottom:calc(5px + var(--safe-b,0px))}
   .pg-ov.pg-chest .pg-reveal {margin-top:-12px}
   .pg-ov.pg-chest:not(.many) .pg-slot {width:min(28vw,216px)}
-  .pg-ov.pg-chest .pg-slot .pg-card {min-height:0;height:min(288px,calc(100vh - 103px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))}
+  .pg-ov.pg-chest .pg-slot .pg-card {min-height:0;height:min(288px,calc(100vh - 103px - var(--safe-t,0px) - var(--safe-b,0px)))}
   .pg-ov.pg-chest.many .pg-slot {width:17.3vw}
   .pg-ov.pg-chest.many .pg-slot .pg-hint,.pg-ov.pg-chest.many .pg-slot .pg-cat {display:none}
   .pg-ov.pg-chest.many .pg-slot .pg-name {font-size:13px;line-height:1.15}

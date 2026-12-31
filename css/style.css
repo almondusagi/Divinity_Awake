@@ -23,7 +23,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b2029; col
 #game { position: fixed; inset: 0; display: block; image-rendering: auto; }
 #game-hud { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; display: none; }
 .in-run #game-hud { display: block; }
-/* The outer rotate wrapper handles the phone's safe area, not its inner viewport. */
+/* The outer rotate wrapper maps safe insets to the child's orientation. */
 html.embed { --safe-l: 0px; --safe-r: 0px; --safe-t: 0px; --safe-b: 0px; }
 #ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
 #ui > * { pointer-events: auto; }
@@ -159,7 +159,7 @@ img { -webkit-user-drag: none; user-select: none; }
   background: linear-gradient(90deg, rgba(5, 14, 26, .78) 0%, rgba(5, 14, 26, .5) 32%, rgba(5, 14, 26, 0) 58%),
               linear-gradient(0deg, rgba(4, 10, 20, .7) 0%, rgba(4, 10, 20, 0) 26%); animation: fadeIn 1.6s ease-out both; }
 .title-main { position: absolute; left: calc(5.5vw + var(--safe-l)); top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-  padding: 16px 0 min(9vh, 64px); }
+  padding: calc(16px + var(--safe-t)) 0 calc(min(9vh, 64px) + var(--safe-b)); }
 .logo-tag { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-weight: 700; font-size: min(12px, 2.6vh); letter-spacing: .42em; color: #f5deb0d0; text-transform: uppercase; margin-left: 4px; }
 .logo-tag::before { content: ''; width: 34px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
 .logo-tag::after { content: '◆'; font-size: 8px; color: var(--gold); letter-spacing: 0; }
