@@ -15,9 +15,106 @@ G.ui = (function () {
     for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
     return e;
   }
+  /* The browser's pan-y recognition can stall in the 90° rotated iframe.
+     Scroll those menu panels in logical game coordinates, and give the dense
+     talent list the same low-dead-zone scrolling even in native landscape.
+     Keep ordinary button taps, long presses, map pinch, sliders and wheel input. */
+  function enableTouchScroll() {
+    let active = null, glide = 0, suppressed = null, until = 0;
+    const cancelGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
+    const usesCustom = node => node && (window.__MONDO_EMBED ||
+      (node.classList.contains('growth-content') && node.querySelector('.pg-metap.is-list')));
+    function scroller(target) {
+      if (!target || target.closest('input,textarea,select,[contenteditable],.st-map,.tabs,.insp-body')) return null;
+      let node = target.closest('.scroll');
+      while (node) {
+        if (usesCustom(node) && node.scrollHeight > node.clientHeight + 1) return node;
+        node = node.parentElement?.closest('.scroll');
+      }
+      return null;
+    }
+    function free(a) {
+      if (a?.node?.hasPointerCapture(a.id)) try { a.node.releasePointerCapture(a.id); } catch (_) { }
+    }
+    function fling(a) {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || G.save.data.settings.reducedFx) return;
+      let speed = Math.max(-2.5, Math.min(2.5, a.velocity)), last = performance.now();
+      if (last - a.lastT > 100 || Math.abs(speed) < .05) return;
+      let target = a.node.scrollTop;
+      function tick(t) {
+        glide = 0;
+        if (!a.node.isConnected || !usesCustom(a.node) || G.inspect?.isOpen()) return;
+        const dt = Math.min(33, t - last); last = t;
+        target += speed * dt;
+        a.node.scrollTop = target;
+        if (target < 0 || target > a.node.scrollHeight - a.node.clientHeight) return;
+        speed *= Math.exp(-dt / 135);
+        if (Math.abs(speed) > .035) glide = requestAnimationFrame(tick);
+      }
+      glide = requestAnimationFrame(tick);
+    }
+    root.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'touch') return;
+      cancelGlide();
+      if (active) return; // two fingers belong to the star map, not the scroll list
+      suppressed = null; until = 0;
+      const node = scroller(e.target);
+      if (!node) return;
+      const now = performance.now();
+      active = { id:e.pointerId, node, startX:e.clientX, startY:e.clientY, lastY:e.clientY,
+        startScroll:node.scrollTop, lastT:now, velocity:0, drag:false, held:e.target.closest('.insp-hold') };
+    }, true);
+    root.addEventListener('pointermove', e => {
+      const a = active;
+      if (!a || e.pointerId !== a.id || !a.node.isConnected) return;
+      const dy = a.startY - e.clientY, dx = a.startX - e.clientX;
+      if (!a.drag) {
+        if (Math.abs(dy) < 4 || Math.abs(dy) < Math.abs(dx)) return;
+        if (G.inspect?.isOpen()) { active = null; return; }
+        a.drag = true;
+        // Cancel the existing long-press timer immediately, before it can open
+        // the inspector or focus an item during the swipe.
+        if (a.held) a.held.dispatchEvent(new PointerEvent('pointercancel', { pointerId:a.id, pointerType:'touch' }));
+        try { a.node.setPointerCapture(a.id); } catch (_) { }
+      }
+      const now = performance.now(), dt = Math.max(1, now - a.lastT);
+      a.velocity = a.velocity * .35 + ((a.lastY - e.clientY) / dt) * .65;
+      a.lastY = e.clientY; a.lastT = now;
+      // Apply the whole displacement, including the first few pixels. No
+      // smooth-scroll timer or wait for the long-press threshold.
+      a.node.scrollTop = a.startScroll + dy;
+      e.preventDefault(); e.stopPropagation();
+    }, true);
+    function end(e) {
+      if (e.type === 'pointercancel' && !e.isTrusted) return;
+      const a = active;
+      if (!a || e.pointerId !== a.id) return;
+      active = null; free(a);
+      if (!a.drag) return;
+      suppressed = a.node; until = performance.now() + 400;
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === 'pointerup') fling(a);
+    }
+    root.addEventListener('pointerup', end, true);
+    root.addEventListener('pointercancel', end, true);
+    root.addEventListener('lostpointercapture', e => {
+      if (active && e.pointerId === active.id && e.target === active.node) active = null;
+    }, true);
+    root.addEventListener('click', e => {
+      if (e.detail && suppressed?.contains(e.target) && performance.now() < until) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+    }, true);
+    root.addEventListener('contextmenu', e => {
+      if ((active?.drag && active.node.contains(e.target)) || (suppressed?.contains(e.target) && performance.now() < until)) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
+    }, true);
+  }
+
   const api = {
     el,
-    init() { root = document.getElementById('ui'); },
+    init() { root = document.getElementById('ui'); enableTouchScroll(); },
     get root() { return root; },
     /** replace the base screen layer */
     show(node) { api.clearScreen(); node.classList.add('ui-screen'); root.prepend(node); return node; },

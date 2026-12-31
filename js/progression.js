@@ -15,7 +15,7 @@
      rainDur        Fiery Rain duration seconds (8 → 10)
      extraArrows    extra arrows per normal volley from C1 (0/1), each deals extraArrowMul × normal damage
      extraArrowMul  damage ratio of those C1 arrows (0.6)
-     burstBuff      true with C6: while R.buffs.burstBuffUntil > R.time, ATK/speed +15% (handled here)
+     burstBuff      true with C6: while R.buffs.burstBuffUntil > R.time, ATK/speed +100% (handled here)
      shieldRange    shield aura radius in units (3 base; shield_range)
      shieldDmg      shield aura damage ×ATK per second (0.6 base; shield_damage) — ticked HERE (see shieldAura)
      resonance      {pyro,hydro,cryo,electro,anemo,geo,dendro,all} booleans (already applied to the stats)
@@ -33,7 +33,7 @@ G.progression = (function () {
     { id: 'c3', name: '飛行記録更新', cost: 2400, text: '元素スキル レベル+3（伯爵の威力 ×1.3）', short: 'スキルLv +3' },
     { id: 'c4', name: 'うさぎ工房', cost: 3400, text: '伯爵のクールタイム -20%・同時に2回使える', short: 'CT-20%・2回' },
     { id: 'c5', name: '燃える矢の雨', cost: 4600, text: '元素爆発 レベル+3（矢の雨の威力 ×1.3）', short: '爆発Lv +3' },
-    { id: 'c6', name: '燎原の火', cost: 6000, text: '元素爆発中、攻撃力と移動速度 +15%（10秒）', short: '攻撃・移動 +15%' },
+    { id: 'c6', name: '燎原の火', cost: 6000, text: '元素爆発中、攻撃力と移動速度 +100%（10秒）', short: '攻撃・移動 +100%' },
   ];
   const CONST_BY = {
     amber: CONST,
@@ -59,7 +59,7 @@ G.progression = (function () {
       { id: 'c3', name: '雲を開く剣', cost: 2400, text: '元素爆発 レベル+3（雲開星落の威力 ×1.3）', short: '爆発Lv +3' },
       { id: 'c4', name: '凍てつく空', cost: 3400, text: '氷がついた敵に攻撃が当たると エネルギー +2（1.5秒に1回）', short: 'エネルギー回復' },
       { id: 'c5', name: '霊刃の極意', cost: 4600, text: '元素スキル レベル+3（重華積霜の威力 ×1.3）', short: 'スキルLv +3' },
-      { id: 'c6', name: '四つの霊刃', cost: 6000, text: '雲開星落の霊刃が +1本・威力 +15%', short: '霊刃+1・+15%' },
+      { id: 'c6', name: '四つの霊刃', cost: 6000, text: '雲開星落の霊刃が +1本・威力 +100%', short: '霊刃+1・+100%' },
     ],
   };
   const curChar = () => (G.run && G.run.charId) || 'amber';
@@ -234,7 +234,7 @@ G.progression = (function () {
         if (c >= 3) kmul(S, 'cyBurstMul', 1.3);
         if (c >= 4) S.cyC4 = 2;
         if (c >= 5) kmul(S, 'cySkillMul', 1.3);
-        if (c >= 6) { kadd(S, 'cyBurstN', 1); kmul(S, 'cyBurstMul', 1.15); }
+        if (c >= 6) { kadd(S, 'cyBurstN', 1); kmul(S, 'cyBurstMul', 2); }
         break;
     }
   }
@@ -250,7 +250,7 @@ G.progression = (function () {
     if (G.relics && G.relics.applyMods) { try { G.relics.applyMods(S, R); } catch (e) { console.error(e); } }
     const b = R.buffs || {};
     if (b.feastUntil > R.time) S.atk *= 2;
-    if (S.burstBuff && b.burstBuffUntil > R.time) { S.atk *= 1.15; S.speed *= 1.15; }
+    if (S.burstBuff && b.burstBuffUntil > R.time) { S.atk *= 2; S.speed *= 2; }
     // generous early game: bigger pickup radius (extra boost during the first 3 minutes)
     S.critRate = Math.min(1, S.critRate);
     S.recharge = Math.min(3, S.recharge);

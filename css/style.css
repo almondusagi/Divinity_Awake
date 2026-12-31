@@ -1823,3 +1823,10 @@ body.reduced-fx .tab-glow { transition: none; }
   .pg-metap .st-zoom button { height: 42px; min-width: 40px; }
   .pg-metap .st-zoom button[data-zoom=reset] { min-width: 48px; }
 }
+
+/* The rotated iframe cannot reliably use the browser's physical pan-y axis.
+   In the talent list, recognize a logical vertical drag after just 4 CSS px. */
+html.embed #ui .scroll:not(.insp-body),
+.growth-content:has(.pg-metap.is-list),
+.growth-content .pg-metap.is-list,
+.growth-content .pg-metap.is-list .st-item { touch-action: none; }
