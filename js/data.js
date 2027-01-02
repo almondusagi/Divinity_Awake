@@ -38,7 +38,7 @@ G.data.characters = {
   ningguang: {
     id: 'ningguang', name: '凝光', title: '天権星', element: 'geo', weapon: '法器', portrait: 'ningguang', atlas: 'ningguang',
     implemented: true, // kit: js/ningguang.js (owner: NINGGUANG)
-    unlock: { stage: 'mondstadt', mora: 50000 }, // UI: G.unlocks (silhouette until the stage is cleared, then buy)
+    unlock: { stage: 'mondstadt', mora: 10000 }, // UI: G.unlocks (silhouette until the stage is cleared, then buy)
     hp: 100, atk: 100, def: 100, speed: 4.0, pickup: 1.5,
     // normal: a volley of homing gold pebbles (7 at first, 25% ATK each = 1/4 of Amber's lv0 arrow) every atkInterval s
     atkInterval: 2.4, range: 8.5,
@@ -57,7 +57,7 @@ G.data.characters = {
   chongyun: {
     id: 'chongyun', name: '重雲', title: '方士の少年', element: 'cryo', weapon: '両手剣', portrait: 'chongyun', atlas: 'chongyun',
     implemented: true, // kit: js/chongyun.js (owner: CHONGYUN)
-    unlock: { stage: 'mondstadt', mora: 50000 }, // UI: G.unlocks (silhouette until the stage is cleared, then buy)
+    unlock: { stage: 'mondstadt', mora: 10000 }, // UI: G.unlocks (silhouette until the stage is cleared, then buy)
     hp: 100, atk: 100, def: 100, speed: 4.0, pickup: 1.5,
     // melee: heavy greatsword sweeps. atkInterval = rest between swing chains (slow at first; 攻撃速度・霜の領域 shorten it)
     atkInterval: 2.4, range: 8.5,

@@ -262,6 +262,7 @@ G.progression = (function () {
   function previewStats(charId, o) {
     const ch = G.data.characters[charId]; if (!ch) return null;
     const R = { charId, char: ch, levels: {}, evolved: {}, buffs: {}, time: 0, player: {} };
+    if (o && o.equipped) R.previewEquipment = o.equipped;
     if (!(o && o.bare)) return computeStats(R);
     const S = G.save.data; metaLevels(charId);
     const keep = { metaC: S.metaC, constellation: S.constellation, relics: S.relics };
@@ -294,6 +295,7 @@ G.progression = (function () {
 
   /* ---------------- run lifecycle ---------------- */
   function initRun(R) {
+    R.rewards = []; R.drainingRewards = false;
     R.pendingLevels = 0; R.lastOffer = []; R.offerN = 0; R.sinceLauncher = 0;
     R.rerolls = 2 + metaLv('reroll', R.charId);
     R.buffs = R.buffs || {};
@@ -308,19 +310,11 @@ G.progression = (function () {
     if (R.bossDefeated) { p.xp = Math.min(p.xpNeed - 0.001, p.xp + v); return; } // v6: after the god falls, XP never levels up
     p.xp += v;
     let guard = 0;
-    while (p.xp >= p.xpNeed && guard++ < 50) { p.xp -= p.xpNeed; p.level++; p.xpNeed = G.data.xpNeed(p.level); R.pendingLevels++; }
+    while (p.xp >= p.xpNeed && guard++ < 50) { p.xp -= p.xpNeed; p.level++; p.xpNeed = G.data.xpNeed(p.level); R.pendingLevels++; R.rewards.push('xp'); }
   }
 
   function update(R, dt) {
-    if (R.bossDefeated) R.pendingLevels = 0; // v6: no level-up cards once the stage's god is down
-    if (R.pendingLevels > 0 && !G.game.isPaused() && !R.over) {
-      R.pendingLevels--;
-      const level = R.player.level - R.pendingLevels;
-      G.bus.emit('levelUp', level);
-      // Let new builds try the burst during the first elite encounter.
-      if (level <= 3) G.player.addEnergy(R, R.char.energyCost * 0.35);
-      openLevelUp(R);
-    }
+    if (R.rewards.length) drainRewards(R);
     const b = R.buffs;
     if (b) {
       if (b.feastUntil && b.feastUntil <= R.time) { b.feastUntil = 0; G.player.refreshStats(R); }
@@ -487,7 +481,12 @@ G.progression = (function () {
     let pool = available(R);
     const avoid = opts.avoid || R.lastOffer || [];
     const out = [];
-    if (!pool.length) return ['_heal', '_mora'];
+    if (!pool.length) {
+      // Keep the rare cards obtainable even after the last ordinary upgrade.
+      const gold = blessingPool(R);
+      if (gold.length && R.offerN >= 4) return U.shuffle(gold).slice(0, n);
+      return ['_heal', '_mora'];
+    }
     // First pick teaches the selected character's normal attack.
     if ((R.offerN || 0) === 0 && !opts.avoid) {
       for (const k of firstOffers[R.charId] || []) if (pool.includes(k) && out.length < n) { out.push(k); pool.splice(pool.indexOf(k), 1); }
@@ -528,7 +527,7 @@ G.progression = (function () {
     o = o || {};
     if (key === '_heal') { G.player.heal(R, R.player.maxHp * 0.3); return; }
     if (key === '_mora') { R.mora += 60; return; }
-    const up = G.upgrades[key]; if (!up) return;
+    const up = G.upgrades[key]; if (!up || (R.levels[key] || 0) >= up.max) return;
     R.levels[key] = (R.levels[key] || 0) + 1;
     if (up.onGain) up.onGain(R, R.levels[key]);
     G.player.refreshStats(R);
@@ -553,17 +552,73 @@ G.progression = (function () {
     }
   }
 
-  function openLevelUp(R) {
+  // Re-evaluate the current build every time. Time locks can open later and
+  // the two-launcher cap can permanently exclude other launcher recipes.
+  function exhausted(R) {
+    return !available(R, { allowNewLauncher: true }).length && !evoReady(R).length && !blessingPool(R).length;
+  }
+
+  // Only requests are queued. Never store a future roll, preview or level.
+  function openLevelUp(R) { enqueue(R, 'levelup'); }
+  function openChest(R, tier) { enqueue(R, Object.prototype.hasOwnProperty.call(CHEST, tier) ? tier : 'common'); }
+  function enqueue(R, kind) {
+    if (R !== G.run || R.over) return;
+    R.rewards.push(kind);
+    drainRewards(R);
+  }
+  function drainRewards(R, justClosed = false) {
+    if (R.drainingRewards || !R.rewards.length) return;
+    R.drainingRewards = true;
+    try {
+      while (R === G.run && !R.over && R.rewards.length && !G.game.isPaused()) {
+        const kind = R.rewards[0], levelUp = kind === 'xp' || kind === 'levelup' || kind === 'retry';
+        const maxed = exhausted(R);
+        // Retain the existing fixed-step boundary between interactive XP picks.
+        if (justClosed && kind === 'xp' && !maxed && !R.bossDefeated) break;
+        R.rewards.shift();
+        if (kind === 'xp') R.pendingLevels--;
+        if (levelUp && R.bossDefeated) continue;
+        if (kind === 'xp') {
+          const level = R.player.level - R.pendingLevels;
+          G.bus.emit('levelUp', level);
+          if (level <= 3) G.player.addEnergy(R, R.char.energyCost * 0.35);
+        }
+        if (levelUp && kind !== 'retry') G.player.heal(R, R.player.maxHp * 0.08);
+        if (maxed) {
+          const mora = levelUp ? 30 : U.randi(10, 100);
+          R.mora += mora;
+          if (!levelUp) {
+            R.lastChest = { tier: kind, items: [], mora, jackpot: false };
+            R.lastChestOpenT = R.time;
+            if (R.bossDefeated) R.clearMora = (R.clearMora || 0) + mora;
+            else G.bus.emit('chestOpen', { tier: kind });
+          }
+          G.audio.sfx('mora');
+          G.bus.emit('notice', { text: (levelUp ? 'レベルアップ' : '宝箱') + '　モラ +' + mora, color: '#ffe07a' });
+        } else if (levelUp) showLevelUp(R);
+        else showChest(R, kind);
+      }
+    } finally { R.drainingRewards = false; }
+  }
+  function finishReward(R, reason) {
+    G.game.resume(reason);
+    drainRewards(R, true);
+  }
+
+  function showLevelUp(R) {
     G.game.pause('levelup');
     const offer = makeOffer(R); R.lastOffer = offer; R.offerN = (R.offerN || 0) + 1;
     // chaining: several level-ups in a row → "LEVEL UP ×2, ×3…" with rising pitch
     R.lvChain = R.realTime - (R.lastLvCloseT != null ? R.lastLvCloseT : -9) < 0.6 ? (R.lvChain || 1) + 1 : 1;
-    const p = R.player; // The levelUp event already starts the visual burst.
+    let closed = false;
     G.audio.sfx('levelup', { chain: R.lvChain });
-    G.player.heal(R, p.maxHp * 0.08); // every level-up heals a little (kid-friendly)
     const fin = key => {
-      if (R !== G.run || R.over || !R.pauses.has('levelup')) return;
-      apply(R, key); R.lastLvCloseT = R.realTime; G.game.resume('levelup');
+      if (closed || R !== G.run || R.over || !R.pauses.has('levelup')) return;
+      closed = true;
+      if (R.lastOffer.includes(key) && (SPECIAL[key] || available(R).includes(key) || blessingPool(R).includes(key))) {
+        apply(R, key); R.lastLvCloseT = R.realTime;
+      } else R.rewards.unshift('retry');
+      finishReward(R, 'levelup');
     };
     if (G.debug && G.debug.autopick) { fin(offer[0]); return; }
     G.ui.levelUp(R, offer, fin);
@@ -594,8 +649,10 @@ G.progression = (function () {
   /** apply the player's pick for a chest choice slot g (from rollChest). Mutates g into a normal result entry. */
   function resolveChoice(R, g, key) {
     if (!g || !g.choice) return g;               // already resolved
-    if (g.options.indexOf(key) < 0) key = g.options[0];
-    if (key[0] !== '_' && (!G.upgrades[key] || (R.levels[key] || 0) >= G.upgrades[key].max)) key = '_mora'; // already maxed by another slot
+    const legal = available(R, { allowNewLauncher: true });
+    g.options = g.options.filter(k => SPECIAL[k] || legal.includes(k));
+    if (!g.options.length) g.options.push('_heal');
+    if (!g.options.includes(key)) return null;
     const before = key[0] === '_' ? 0 : (R.levels[key] || 0);
     g.effect = G.skillPreview.describe(R, key, key[0] === '_' ? 1 : before + 1);
     apply(R, key, { deferEvo: true });
@@ -616,13 +673,17 @@ G.progression = (function () {
       let key = evoReady(R)[0];              // evolution has absolute priority (Vampire-Survivors style)
       if (!key && wantChoice) {               // rules v6: the ONLY place a new launcher can be gained
         wantChoice = false;
-        const options = choiceOptions(R, got, C.ctx);
-        if (options) { got.push({ key: '_choice', choice: true, options, level: 0, isNew: true, evo: false, rarity: 4 }); continue; }
+        // Reserve a slot, not a list of candidates. Automatic slots may
+        // level the last available skill or unlock a new one in this chest.
+        if (newLaunchers(R).length) {
+          got.push({ key: '_choice', choice: true, level: 0, isNew: true, evo: false, rarity: 4 });
+          continue;
+        }
       }
       if (!key && i === 0 && (tier === 'precious' || got.jackpot)) { const bl = blessingPool(R); if (bl.length && U.chance(0.35)) key = U.pick(bl); }
       if (!key) {
         let pool = available(R);
-        const fresh = pool.filter(k => !got.some(g => g.key === k || (g.options && g.options.indexOf(k) >= 0))); // prefer different items inside one chest (and not the choice cards)
+        const fresh = pool.filter(k => !got.some(g => g.key === k)); // prefer different items inside one chest
         if (fresh.length) pool = fresh;
         if ((tier === 'precious' || got.jackpot) && i === 0) { // first slot of a precious chest is always ★4 (Amber / launcher)
           const hi = pool.filter(k => G.upgrades[k].rarity >= 4); if (hi.length) pool = hi;
@@ -636,6 +697,8 @@ G.progression = (function () {
       const d = def(key);
       got.push({ key, level: key[0] === '_' ? 0 : R.levels[key], isNew: before === 0, evo: d.cat === 'evo', rarity: d.rarity || 3, effect });
     }
+    const choice = got.find(g => g.choice);
+    if (choice) choice.options = choiceOptions(R, got, C.ctx);
     return got;
   }
 
@@ -643,8 +706,7 @@ G.progression = (function () {
     const range = CHEST[tier].mora;
     return Math.round(U.randi(range[0], range[1]) * ((R.stats && R.stats.moraMul) || 1) * (jackpot ? 2 : 1));
   }
-  function openChest(R, tier) {
-    tier = CHEST[tier] ? tier : 'common';
+  function showChest(R, tier) {
     if (!R.bossDefeated) {
       G.game.pause('chest'); R.lastChestOpenT = R.time;
       G.bus.emit('chestOpen', { tier });
@@ -662,14 +724,14 @@ G.progression = (function () {
     }
     if (G.debug && G.debug.autopick) {
       for (const g of got) if (g.choice) resolveChoice(R, g, (G.debug.chestPick && G.debug.chestPick(g.options)) || g.options[0]);
-      flush(); G.game.resume('chest'); return;
+      flush(); finishReward(R, 'chest'); return;
     }
     let closed = false;
     G.ui.chest(R, tier, got.map(g => g.key), mora, () => {
       if (closed || R !== G.run || R.over || !R.pauses.has('chest')) return;
       closed = true;
       for (const g of got) if (g.choice) resolveChoice(R, g, g.options[0]);
-      flush(); G.game.resume('chest');
+      flush(); finishReward(R, 'chest');
     }, got);
   }
 

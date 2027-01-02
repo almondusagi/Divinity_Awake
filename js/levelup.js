@@ -328,8 +328,44 @@ G.progressionUI = (function () {
 .pg-rcard ul li::before{content:"・";color:#ffe07a}
 .pg-rcard .pg-rset{padding:0 14px 8px;font-size:12px;color:#bfe;font-weight:700;line-height:1.4}
 .pg-rcard .pg-racts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:6px 12px 14px}
-.pg-rcard .pg-cmp{padding:0 14px 6px;font-size:12px;font-weight:900}
-.pg-rcard .pg-cmp.up{color:#7dff8a}.pg-rcard .pg-cmp.down{color:#ff8a7a}
+.pg-rdet .pg-rcard{display:flex;flex-direction:column;overflow:hidden;max-height:calc(100vh - 24px - var(--safe-t,0px) - var(--safe-b,0px))}
+.pg-rdet .comparing{width:min(780px,calc(100vw - 28px - var(--safe-l,0px) - var(--safe-r,0px)))}
+.rc-content{min-height:0;overscroll-behavior:contain}
+.comparing .rc-content{display:grid;grid-template-columns:38% 62%;align-items:start}
+.rc-piece{min-width:0}
+.rc-piece .pg-rtop2{background-color:#253445}
+.pg-rcard .pg-racts{flex:none;border-top:1px solid #ffffff21;background:#122332;padding:10px}
+.rc-compare{padding:14px 16px;border-left:1px solid #ffffff21;background:linear-gradient(135deg,#1c3447,#101d27);font-size:14px;font-weight:700}
+.rc-compare h4{color:#ffe6a1}
+.rc-compare small{font-size:13px;color:#e4edf8}
+.rc-was,.rc-set{color:#c2d7eb;font-size:13px;line-height:1.5;margin:5px 0}
+.rc-set b{margin-right:4px}
+.rc-row{display:grid;grid-template-columns:1.65fr 1fr auto 1fr 1.1fr;align-items:center;gap:4px;padding:6px 0;border-top:1px solid #ffffff16;text-align:right;font-variant-numeric:tabular-nums}
+.rc-row span:first-child{text-align:left;line-height:1.2}
+.rc-row span:not(:first-child),.rc-row b{color:#bfceda}
+.rc-row span:nth-child(3){text-align:center;min-width:1.6em}
+.rc-row.up b,.rc-set b.up{color:#88efc1}
+.rc-row.down b,.rc-set b.down{color:#ffa296}
+.pg-ov.pg-relic-reveal .pg-rvslot{align-self:stretch;height:min(390px,calc(100vh - 112px - var(--safe-t,0px) - var(--safe-b,0px)))}
+.pg-relic-reveal .pg-rvc:enabled{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+.pg-relic-reveal .pg-rvc .pg-new[hidden]{display:none}
+.pg-relic-reveal .pg-rvc .pg-new{animation:none;background:#173c36;color:#9dffdc;box-shadow:0 0 0 1px #86e6c7}
+.pg-relic-reveal .pg-close{align-items:center;gap:16px;font-size:14px;font-weight:800;color:#ccdfed}
+.pg-relic-reveal .pg-close button{min-width:94px}
+@media(max-height:520px),(max-width:760px){
+  .comparing .rc-content{grid-template-columns:36% 64%}
+  .comparing .rc-piece ul{display:flex;font-size:12px;gap:1px;padding:5px 10px}
+  .comparing .rc-piece .pg-rtop2{padding:6px 8px;gap:11px}
+  .comparing .rc-piece .pg-rg.pg-rimg{width:50px;height:50px}
+  .comparing .rc-piece .pg-rmain,.comparing h4{font-size:15px}
+  .comparing .rc-piece .pg-rset{padding:0 10px 6px}
+  .rc-compare{padding:8px 10px;font-size:12px}
+  .rc-row{padding:4px 0;gap:2px}
+  .rc-set,.rc-was,.rc-compare small{font-size:12px;margin:3px 0}
+  .pg-rcard.comparing .pg-racts{padding:5px;gap:5px}
+  .pg-relic-reveal .pg-close{font-size:12px}
+}
+@media(max-width:540px){.comparing .rc-content{display:block}}
 .pg-rdet.closing {visibility:hidden}
 .pg-rcard .pg-racts .pg-btn,.pg-rbox .pg-btn,.pg-relicp .pg-ph .pg-salv {min-height:44px!important}
 .pg-relicp .pg-ph,.pg-consp .pg-ph {gap:6px;align-items:center}
@@ -628,17 +664,58 @@ G.progressionUI = (function () {
 .pg-choice-note b{color:#ffe07a}
 @media (max-height:480px){ .pg-choice{justify-content:flex-start} .pg-choice-title{font-size:22px;margin-bottom:4px} .pg-choice-note{margin-top:4px;font-size:11.5px} }
 @media (prefers-reduced-motion:reduce){ .pg-rays,.pg-card .pg-top::before{animation:none} }
-/* Card and frame arrive together. Only the trim responds to a rare landing. */
-.pg-ov .pg-cards:not(.picked) .pg-card {animation-timing-function:linear,ease-in-out; animation-fill-mode:backwards,none}
-@keyframes pgCardIn {
-  0% {transform:translateY(-60px) rotateY(64deg) scale(1.14);opacity:0;animation-timing-function:cubic-bezier(.55,.02,.88,.36)}
-  49% {transform:translateY(0) rotateY(0) scale(1);opacity:1;animation-timing-function:ease-out}
-  61% {transform:translateY(3px) scale(1.025,.975)} 80% {transform:translateY(-1px) scale(.99,1.01)} 100% {transform:none}
+/* UI Atlas IMPACT-01. One moving surface with two trailing edges.
+   The actual button stays put throughout entry and the secondary wave. */
+.pg-ov .pg-cards .pg-card.dealt{overflow:visible;background:none;box-shadow:none;transform:none;transition:none}
+.pg-ov .pg-cards:not(.picked) .pg-card.dealt{animation:none}
+.pg-ov .pg-card.dealt.sel::after{display:none}
+.pg-flight,.pg-face{position:relative;border-radius:inherit;width:100%;height:100%;display:flex;flex-direction:column}
+.pg-flight{isolation:isolate;pointer-events:none}
+.pg-face{overflow:hidden;background:#101f2b;box-shadow:0 0 0 2px var(--rc),0 10px 28px #000a}
+.dealt:is(.sel,:hover) .pg-face{box-shadow:0 0 0 2px #fff4ce,0 0 0 4px var(--rc),0 0 22px var(--rc),0 14px 30px #000b}
+.dealt .insp-lens{pointer-events:none}
+.pg-cards.ready:not(.picked) .dealt .insp-lens{pointer-events:auto}
+.pg-ov:not(.still) .pg-cards:not(.picked) .pg-flight{animation:pgDeal var(--flight) linear var(--d) backwards}
+@keyframes pgDeal{
+  0%{opacity:0;transform:translate(calc(var(--side) * -21%),10%) rotate(calc(var(--side) * -12deg)) scale(.66);animation-timing-function:cubic-bezier(.46,.08,.77,.4)}
+  39%{opacity:1;transform:translate(calc(var(--side) * -4%),2%) rotate(calc(var(--side) * -3deg)) scale(.96);animation-timing-function:cubic-bezier(.15,.52,.43,1)}
+  51%{transform:translate(calc(var(--side) * 1.15%),-1%) rotate(calc(var(--side) * 1.6deg)) scale(1.042,1.02);animation-timing-function:ease-in-out}
+  68%{transform:translate(calc(var(--side) * -.55%),.45%) rotate(calc(var(--side) * -.7deg)) scale(.992);animation-timing-function:ease-in-out}
+  85%{transform:rotate(calc(var(--side) * .24deg)) scale(1.003)}
+  100%{transform:none}
 }
-.pg-ov .pg-cards .pg-land {animation-delay:calc(var(--d) + .145s);animation-duration:.38s}
-.pg-ov.fast .pg-cards .pg-land {animation-delay:calc(var(--d) + .07s);animation-duration:.22s}
-.pg-cards.impact .pg-card:not([data-fx="5"])::before {content:"";position:absolute;inset:2px;z-index:5;border:2px solid #ffe8a2;border-radius:inherit;pointer-events:none;animation:pgRipple .46s ease-out both}
-@keyframes pgRipple {0%{opacity:0}15%{opacity:.9;translate:0 3px}40%{translate:0 -2px}63%{translate:0 1px}100%{opacity:0;translate:0 0}}
+.pg-flight::before,.pg-flight::after{content:"";position:absolute;inset:-2px;z-index:-1;border:2px solid var(--rc);border-radius:inherit;opacity:0;box-shadow:0 0 12px var(--rc)}
+.pg-flight::after{border-color:#ffeab0}
+.pg-cards:not(.picked) .pg-flight::before{animation:pgTrail var(--flight) var(--d) both}
+.pg-cards:not(.picked) .pg-flight::after{animation:pgEcho var(--flight) var(--wave) both}
+@keyframes pgTrail{
+  0%{opacity:0;transform:translate(calc(var(--side) * -12%),6%) rotate(calc(var(--side) * -6deg))}
+  36%{opacity:.76;transform:translate(calc(var(--side) * -6%),4%) rotate(calc(var(--side) * -3deg))}
+  56%{opacity:.9;transform:translate(calc(var(--side) * 2%),-1%) rotate(calc(var(--side) * 1deg))}
+  76%{opacity:.42;transform:translateX(calc(var(--side) * -1%))}
+  100%{opacity:0;transform:none}
+}
+@keyframes pgEcho{
+  0%{opacity:0;transform:none}
+  15%{opacity:.95;transform:translateX(calc(var(--side) * 2%)) rotate(calc(var(--side) * 2deg)) scale(1.035)}
+  38%{opacity:.6;transform:translateX(calc(var(--side) * -1%)) rotate(calc(var(--side) * -1deg)) scale(1.018)}
+  62%{opacity:.35;transform:rotate(calc(var(--side) * .5deg)) scale(1.008)}
+  100%{opacity:0;transform:none}
+}
+.pg-cards .dealt .pg-land{inset:0 0 auto;height:47%;animation:pgLand var(--flight) ease-out calc(var(--d) + var(--flash)) both}
+.pg-land::after{content:"";position:absolute;left:50%;top:35%;width:55%;aspect-ratio:1;border:2px solid #fff5d8;border-radius:50%;box-shadow:0 0 12px var(--rc),inset 0 0 10px var(--rc);animation:pgHalo var(--flight) ease-out calc(var(--d) + var(--flash)) both}
+@keyframes pgHalo{from{transform:translate(-50%,-50%) scale(.2)}to{transform:translate(-50%,-50%) scale(1.75);opacity:0}}
+.pg-cards.picked .pg-land{display:none}
+.pg-ov.still .pg-flight::before,.pg-ov.still .pg-flight::after{display:none}
+@media (max-height:520px){
+  .pg-ov .pg-cards .dealt .pg-land{height:39%}
+  .pg-ov .pg-goldban{top:auto;bottom:calc(12px + var(--safe-b,0px));font-size:12px;padding:4px 7px;animation:pgUp .2s both}
+}
+@media (max-width:670px) and (max-height:520px){
+  .pg-ov.pg-relic-reveal .pg-rvc:has(.pg-new:not([hidden])) .pg-top .pg-art{left:34%}
+  .pg-ov.pg-relic-reveal .pg-rvc .pg-new{font-size:10px;padding:1px 3px}
+}
+.pg-ov .pg-cards .pg-card.dealt{max-width:calc((100% - var(--gaps)) / var(--count))}
 .pg-ov .pg-cards.ready:not(.picked) .pg-card:focus-visible,.pg-ov .pg-btn:focus-visible {outline:3px solid #ffebad;outline-offset:4px}
 .pg-cards:not(.picked) .pg-card.sel .pg-key {color:#27354a;background:#ffefbf}
 .pg-cards.picked .pg-card.chosen {transform-origin:center}
@@ -827,12 +904,12 @@ G.progressionUI = (function () {
     if (pips) { pips.style.transform = ''; const avail = body.clientWidth - 14, w = pips.scrollWidth; if (w > avail) { pips.style.transform = `scale(${(avail / w).toFixed(3)})`; pips.style.transformOrigin = '50% 50%'; } }
     // the evolution hint's two phrases must each stay on one line (no orphan 「能」)
     if (hint) { const parts = hint.querySelectorAll('.pg-hw'); let g2 = 0; const lh = () => parseFloat(getComputedStyle(hint).fontSize) * 1.6;
-      while (g2++ < 20 && fh > 7 && [...parts].some(x => x.getBoundingClientRect().height > lh())) { fh -= 0.5; hint.style.fontSize = fh + 'px'; } }
+      while (g2++ < 20 && fh > 7 && [...parts].some(x => x.offsetHeight > lh())) { fh -= 0.5; hint.style.fontSize = fh + 'px'; } }
     // category label vs. NEW!/Lv badge on narrow cards: shrink, then shorten 「〇〇専用」→「〇〇」
     const cat = card.querySelector('.pg-cat'), flag = card.querySelector('.pg-top .pg-new, .pg-top .pg-lvl');
     if (cat && flag) {
       cat.style.fontSize = ''; if (cat.dataset.full) cat.textContent = cat.dataset.full;
-      const hit = () => cat.getBoundingClientRect().right > flag.getBoundingClientRect().left - 2;
+      const hit = () => cat.offsetLeft + cat.offsetWidth > flag.offsetLeft - 2;
       let fc = parseFloat(getComputedStyle(cat).fontSize), g3 = 0;
       while (hit() && fc > 8 && g3++ < 10) { fc -= 0.5; cat.style.fontSize = fc + 'px'; }
       if (hit() && /専用$/.test(cat.textContent)) { cat.dataset.full = cat.textContent; cat.textContent = cat.textContent.replace(/専用$/, ''); }
@@ -948,6 +1025,27 @@ G.progressionUI = (function () {
     Array.from(box.children).forEach((c, j) => c.classList.toggle('sel', j === i));
     if (focus && box.children[i]) box.children[i].focus({ preventScroll: true });
   }
+  // Keep hit targets stable. Light starts before impact (34% vs 43%);
+  // the secondary frame lags a little more on the outer cards.
+  function deal(card, box, i, count, fast) {
+    const offset = i - (count - 1) / 2, distance = Math.abs(offset);
+    const delay = (fast ? 0 : 30) + distance * (fast ? 22 : 48);
+    const duration = fast ? 310 : 540;
+    box.style.setProperty('--count', count);
+    box.style.setProperty('--gaps', 'calc(' + (count - 1) + ' * clamp(8px,1.6vw,20px))');
+    card.classList.add('dealt');
+    card.style.setProperty('--side', offset < 0 ? -1 : 1);
+    card.style.setProperty('--flight', duration + 'ms');
+    card.style.setProperty('--d', delay + 'ms');
+    card.style.setProperty('--wave', (delay + duration * .43 + distance * 28) + 'ms');
+    card.style.setProperty('--flash', duration * .34 + 'ms');
+    const flight = document.createElement('div'), face = document.createElement('div');
+    flight.className = 'pg-flight'; face.className = 'pg-face';
+    face.append(...card.childNodes);
+    const land = document.createElement('i'); land.className = 'pg-land'; face.append(land);
+    flight.append(face); card.append(flight); box.append(card);
+    return delay + duration * .43;
+  }
   function levelUp(R, offer, onPick) {
     ensureCss();
     const ov = document.createElement('div'); ov.className = 'pg-ov pg-lvup';
@@ -969,29 +1067,28 @@ G.progressionUI = (function () {
       ov.classList.toggle('fast', fast || flip);
       box.classList.remove('ready'); box.innerHTML = '';
       box.setAttribute('aria-busy', 'true'); rb.disabled = true; sel = -1;
-      const step = fast || flip ? 0.07 : 0.15, d0 = flip ? 0 : fast ? 0.02 : 0.12;
+      let readyAt = 0;
       let gold = false;
       cur.forEach((key, i) => {
         const c = makeCard(R, key, { num: i + 1 });
-        const fx = +c.dataset.fx, d = d0 + i * step;
-        c.dataset.pick = key; c.style.setProperty('--d', d + 's');
+        const fx = +c.dataset.fx;
+        c.dataset.pick = key;
         c.addEventListener('click', () => { if (c.parentNode === box && cur[i] === key) pick(i); });
         c.addEventListener('pointerenter', () => { if (box.classList.contains('ready') && !done) { setSel(i); G.audio.sfx('uiHover'); } });
         cardZoom(c, R, cur, i, k => k[0] === '_' ? 1 : (R.levels[k] || 0) + 1, () => !done);
-        const land = document.createElement('i'); land.className = 'pg-land'; c.append(land);
-        box.append(c);
+        const impact = deal(c, box, i, cur.length, fast || flip);
+        readyAt = Math.max(readyAt, impact);
         if (fx >= 5) gold = true;
         if (reduced()) return;
         // landing: rarity-coloured flash + sound (★5 = sparkles + wish sting)
         timers.push(setTimeout(() => {
           if (done || !c.isConnected) return;
           if (fx >= 5) {
-            box.classList.add('impact');
             G.audio.sfx('chestReveal', { rarity: 5 });
             const r = c.getBoundingClientRect(); sparks(ov, r.left + r.width / 2, r.top + r.height * 0.3, 36, '#ffd24a', 240);
             G.fx && G.fx.flash && G.fx.flash('#ffe07a', 0.25);
           } else if (fx === 4 && !fast) G.audio.sfx('uiHover');
-        }, (d + 0.2) * 1000));
+        }, impact));
       });
       ov.classList.toggle('gold', gold);
       if (gold && !flip && !reduced()) { const g = document.createElement('div'); g.className = 'pg-goldban'; g.textContent = '★5 天啓カード出現！'; ov.append(g); timers.push(setTimeout(() => g.remove(), 2000)); }
@@ -1003,7 +1100,7 @@ G.progressionUI = (function () {
         if (!G.input.touchMode && sel < 0) setSel(0, true);
       }
       if (reduced()) ready();
-      else timers.push(setTimeout(ready, (d0 + (cur.length - 1) * step + (fast || flip ? 0.17 : 0.25)) * 1000));
+      else timers.push(setTimeout(ready, readyAt));
     }
     function setSel(i, focus) {
       sel = i; highlight(box, i, focus);
@@ -1037,7 +1134,7 @@ G.progressionUI = (function () {
     function doReroll() {
       if (done || !(R.rerolls > 0) || !box.classList.contains('ready')) { G.audio.sfx('denied'); return; }
       const n = G.progression.reroll(R, cur); if (!n) return;
-      cur = n; box.classList.remove('impact'); G.audio.sfx('chestReveal', { rarity: 3 }); render(true);
+      cur = n; G.audio.sfx('chestReveal', { rarity: 3 }); render(true);
     }
     rb.addEventListener('click', doReroll);
     render(false);
@@ -1111,17 +1208,18 @@ G.progressionUI = (function () {
         <div class="pg-choice-note">ランチャーは 1回の冒険で <b>${max}種類</b>まで（あと <b>${left}</b>種類）</div>`;
       ov.append(panel);
       const box = panel.querySelector('.pg-cards'); let picked = false;
+      let readyAt = 0;
       g.options.forEach((key, i) => {
-        const c = makeCard(R, key, { num: i + 1 }); c.dataset.pick = key; c.style.setProperty('--d', (0.1 + i * 0.13) + 's');
+        const c = makeCard(R, key, { num: i + 1 }); c.dataset.pick = key;
         c.addEventListener('click', ev => { ev.stopPropagation(); pick(i); });
         c.addEventListener('pointerenter', () => {
           if (picked || !box.classList.contains('ready')) return;
           highlight(box, choiceIndex = i); G.audio.sfx('uiHover');
         });
-        const land = document.createElement('i'); land.className = 'pg-land'; c.append(land);
-        box.append(c);
+        const impact = deal(c, box, i, g.options.length, false);
+        readyAt = Math.max(readyAt, impact);
         cardZoom(c, R, g.options, i, k => (R.levels[k] || 0) + 1, () => !picked);
-        if (!reduced()) at((0.3 + i * 0.13) * 1000, () => { if (!picked) G.audio.sfx('chestReveal', { rarity: (G.progression.def(key) || {}).rarity || 3 }); });
+        if (!reduced()) at(impact, () => { if (!picked) G.audio.sfx('chestReveal', { rarity: (G.progression.def(key) || {}).rarity || 3 }); });
       });
       panel.addEventListener('click', ev => ev.stopPropagation());
       G.audio.sfx('star', { rarity: 4 });
@@ -1130,12 +1228,15 @@ G.progressionUI = (function () {
         if (!G.input.touchMode) highlight(box, choiceIndex = 0, true);
       }
       if (reduced()) ready();
-      else at(250 + g.options.length * 130, ready);
+      else at(readyAt, ready);
       function pick(i) {
-        if (picked || closed || R !== G.run || R.over || !box.classList.contains('ready') || i < 0 || i >= g.options.length) return;
+        if (picked || closed || !panel.isConnected || R !== G.run || R.over || !box.classList.contains('ready') || i < 0 || i >= g.options.length) return;
         picked = true;
         const key = g.options[i], chosen = box.children[i], slot = slots[choiceI];
-        G.progression.resolveChoice(R, g, key);
+        if (!G.progression.resolveChoice(R, g, key)) {
+          panel.remove(); choosing = false; choiceIndex = -1;
+          openChoice(); return;
+        }
         const r = chosen.getBoundingClientRect(), sr = slot.getBoundingClientRect();
         chosen.style.setProperty('--tx', (sr.left + sr.width / 2 - r.left - r.width / 2) + 'px'); chosen.style.setProperty('--ty', (sr.top + sr.height / 2 - r.top - r.height / 2) + 'px');
         chosen.classList.add('chosen'); box.classList.add('picked');

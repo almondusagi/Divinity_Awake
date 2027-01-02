@@ -144,6 +144,8 @@ G.relics = (function () {
   /** open one モンドの遺物: 5 pieces (one per slot), auto-equips improvements. Returns [{piece, equipped, prev}] */
   function open() {
     const r = data(); if (r.unopened <= 0) return null;
+    const previous = { ...r.equipped }, next = r.nextId;
+    r.nextId = r.owned.reduce((n, item) => Math.max(n, item.id + 1), next);
     r.unopened--;
     const out = [];
     for (const sl of SLOTS) {
@@ -153,7 +155,11 @@ G.relics = (function () {
       if (better) r.equipped[sl.id] = p.id;
       out.push({ piece: p, equipped: better, prev: prev || null });
     }
-    G.save.write();
+    if (!G.save.write()) {
+      r.unopened++; r.owned.length -= out.length; r.nextId = next; r.equipped = previous;
+      G.screens.toast('保存できないため、遺物を未開封のまま残しました。');
+      return null;
+    }
     return out;
   }
 
@@ -209,10 +215,11 @@ G.relics = (function () {
   function deletePreset(charId, idx) { const l = presetsOf(charId); if (!l[idx]) return false; l.splice(idx, 1); G.save.write(); return true; }
 
   /* ---------------- stats ---------------- */
-  function totals() {
+  function totals(equipped) {
     const r = data(), t = {}, sets = {};
     for (const sl of SLOTS) {
-      const p = byId(r.equipped[sl.id]); if (!p) continue;
+      const id = (equipped || r.equipped)[sl.id];
+      const p = r.owned.find(x => x.id === id && x.slot === sl.id); if (!p) continue;
       t[p.main.k] = (t[p.main.k] || 0) + p.main.v;
       for (const s of p.subs) t[s.k] = (t[s.k] || 0) + s.v;
       sets[p.set] = (sets[p.set] || 0) + 1;
@@ -220,7 +227,7 @@ G.relics = (function () {
     return { t, sets };
   }
   function applyMods(S, R) {
-    const { t, sets } = totals();
+    const { t, sets } = totals(R?.previewEquipment);
     S.atk = (S.atk + (t.atk_flat || 0)) * (1 + (t.atk_pct || 0));
     S.maxHp = (S.maxHp + (t.hp_flat || 0)) * (1 + (t.hp_pct || 0));
     S.def += t.def_flat || 0;
@@ -441,25 +448,76 @@ G.relics = (function () {
       G.screens.nav.focusDefault(ov);
       return () => { if (!ov.inert) { ov.inert = true; close(); } };
     }
-    function detail(p, opener) {
-      const r = data(), eqd = r.equipped[p.slot] === p.id, cur = byId(r.equipped[p.slot]);
-      const d = score(p) - score(cur);
+    // Compare just this slot, keeping the other four as they are now. This
+    // includes character stars, caps and 2/4-piece thresholds, without writing
+    // a temporary loadout to the save. The score is only for auto-equip.
+    function compare(r, before, piece, wearing) {
+      const slot = piece.slot;
+      const stats = item => G.progression.previewStats(ch.id, { equipped: { ...r.equipped, [slot]: item?.id } });
+      const a = stats(before), b = stats(piece);
+      const rows = st => G.progression.statRows(st, ch.id);
+      const old = rows(a);
+      const keys = { atk_flat:'atk', atk_pct:'atk', hp_flat:'maxHp', hp_pct:'maxHp', def_flat:'def', def_pct:'def',
+        er:'recharge', cr:'critRate', cd:'critDmg', pyro:'elBonus' };
+      const related = new Set([before, piece].filter(Boolean).flatMap(p => [p.main, ...p.subs].map(x => keys[x.k])));
+      const num = v => Number(v.toFixed(3)).toLocaleString('ja-JP');
+      const diff = rows(b).map(({ k, name, v, text }, i) => {
+        const prev = old[i].v, delta = v - prev, equal = Math.abs(delta) < 1e-8;
+        if (k === 'relicSets' || (equal && !related.has(k))) return '';
+        const pct = text.endsWith('%'), mul = text.startsWith('×'), unit = pct ? '%' : k === 'offerCount' ? '枚' : '';
+        const fmt = val => (mul ? '×' : '') + num(val * (pct ? 100 : 1)) + unit;
+        const change = equal ? '同等' : (delta > 0 ? '+' : '−') + num(Math.abs(delta) * (pct ? 100 : 1)) + (pct ? 'pt' : unit);
+        return `<div class="rc-row ${equal ? '' : delta > 0 ? 'up' : 'down'}" data-stat="${k}">
+          <span>${name}</span><span>${fmt(prev)}</span><span>→</span><strong>${fmt(v)}</strong><b>${change}</b></div>`;
+      }).join('');
+      const effects = [];
+      for (const key of SET_KEYS) {
+        const from = a.relicSets[key] || 0, to = b.relicSets[key] || 0;
+        for (const n of [2, 4]) {
+          if (Math.max(from, to) < n) continue;
+          const state = from < n ? '発動' : to < n ? '解除' : '継続';
+          effects.push(`<div class="rc-set"><b class="${state === '発動' ? 'up' : state === '解除' ? 'down' : ''}">${state}</b> ${SETS[key].name}・${n}セット　${setText(key, 'b' + n, ch.id)}</div>`);
+        }
+      }
+      const was = before ? `★${before.rarity} ${SETS[before.set].name}　${label(before.main.k, before.main.v)}` : '装備なし';
+      return `<div class="rc-compare"><h4>${ch.name}の性能　<small>${wearing ? '変更前 → 装備中' : '現在 → 装備後'}</small></h4>
+        <div class="rc-was">${wearing ? '変更前' : '現在'}　${was}</div>${diff}
+        ${effects.join('') || '<div class="rc-set">発動中のセット効果なし</div>'}</div>`;
+    }
+    function detail(p, opener, reveal) {
+      const r = data(), cur = byId(r.equipped[p.slot]), eqd = cur === p;
+      const restore = reveal && eqd, before = restore ? reveal.prev : cur;
+      const comparison = !eqd || restore ? compare(r, before, p, eqd) : '';
+      const action = restore ? (before ? '前の装備に戻す' : '装備を外す') : eqd ? '装備中' : '装備する';
       const ov = document.createElement('div'); ov.className = 'pg-rdet';
-      ov.innerHTML = `<div class="pg-rcard r${p.rarity}"><div class="pg-rtop2"><div class="pg-rg pg-rimg" style="--c:${SETS[p.set].c}">${icon(p)}</div>
+      ov.innerHTML = `<div class="pg-rcard r${p.rarity} ${comparison ? 'comparing' : ''}"><div class="rc-content scroll"><div class="rc-piece"><div class="pg-rtop2"><div class="pg-rg pg-rimg" style="--c:${SETS[p.set].c}">${icon(p)}</div>
         <div><h4>${SLOT[p.slot].name}</h4>${UI.stars(p.rarity)}<div class="pg-rmain">${label(p.main.k, p.main.v)}</div></div></div>
         <ul>${p.subs.map(s => `<li>${label(s.k, s.v)}</li>`).join('')}</ul>
         <div class="pg-rset"><b style="color:${SETS[p.set].c}">${SETS[p.set].name}</b><br>2セット: ${setText(p.set, 'b2')}<br>4セット: ${setText(p.set, 'b4')}</div>
-        ${!eqd && cur ? `<div class="pg-cmp ${d >= 0 ? 'up' : 'down'}">いまの装備より ${d >= 0 ? 'つよい ▲' : 'よわい ▼'}</div>` : ''}
-        <div class="pg-racts"><button class="pg-btn gold a-eq" ${eqd ? 'disabled' : ''}>${eqd ? '装備中' : '装備する'}</button>
-        <button class="pg-btn a-lock">${glyph('lock')} ${p.lock ? 'ロック解除' : 'ロック'}</button>
-        <button class="pg-btn a-salv" ${p.lock || eqd ? 'disabled' : ''}>分解 +${p.rarity === 5 ? 120 : 40}</button>
-        <button class="pg-btn a-x" data-back data-autofocus>とじる</button></div></div>`;
+        </div>${comparison}</div>
+        <div class="pg-racts"><button class="pg-btn gold a-eq" ${eqd && !restore ? 'disabled' : ''}>${action}</button>
+        ${reveal ? '' : `<button class="pg-btn a-lock">${glyph('lock')} ${p.lock ? 'ロック解除' : 'ロック'}</button>
+        <button class="pg-btn a-salv" ${p.lock || eqd ? 'disabled' : ''}>分解 +${p.rarity === 5 ? 120 : 40}</button>`}
+        <button class="pg-btn a-x" data-back data-autofocus>${reveal ? '戻る' : 'とじる'}</button></div></div>`;
       const dismiss = showDialog(ov, SLOT[p.slot].name);
       const shut = () => { dismiss(); if (opener.isConnected) opener.focus({ preventScroll: true }); else focusTile(p.id); };
       if (G.inspect) { const rg = ov.querySelector('.pg-rtop2 .pg-rg'); G.inspect.bindTap(rg, () => zoomPiece(p, rg), '大きく見る'); G.inspect.lens(rg, () => zoomPiece(p, rg)); }
       ov.addEventListener('click', e => { if (e.target === ov) shut(); });
       ov.querySelector('.a-x').addEventListener('click', () => { G.audio.sfx('ui'); shut(); });
-      ov.querySelector('.a-eq').addEventListener('click', () => { r.equipped[p.slot] = p.id; G.save.write(); G.audio.sfx('relic'); dismiss(); draw(); focusTile(p.id); });
+      ov.querySelector('.a-eq').addEventListener('click', () => {
+        const target = restore ? before : p;
+        if (ov.inert || !ov.isConnected || data() !== r || cur !== byId(r.equipped[p.slot]) ||
+            (target && (target.slot !== p.slot || !r.owned.includes(target)))) return;
+        const equip = item => { if (item) r.equipped[p.slot] = item.id; else delete r.equipped[p.slot]; };
+        equip(target);
+        if (!G.save.write()) {
+          equip(cur); G.screens.toast('保存できないため、装備を変更しませんでした。'); return;
+        }
+        G.audio.sfx('relic'); dismiss(); draw();
+        if (reveal) { reveal.refresh(); opener.focus({ preventScroll: true }); }
+        else focusTile(p.id);
+      });
+      if (reveal) return;
       const lock = ov.querySelector('.a-lock'), salvage = ov.querySelector('.a-salv');
       lock.addEventListener('click', () => {
         p.lock = !p.lock; G.save.write(); G.audio.sfx('ui');
@@ -469,6 +527,7 @@ G.relics = (function () {
       salvage.addEventListener('click', () => requestSalvage(p, dismiss));
     }
     function openAnim() {
+      if (!this.isConnected || this.disabled) return;
       const res = open(); if (!res) { G.audio.sfx('denied'); return; }
       draw();
       const best = res.reduce((m, x) => Math.max(m, x.piece.rarity), 4);
@@ -479,7 +538,7 @@ G.relics = (function () {
       ov.style.setProperty('--tc', '#9fe8c8'); ov.style.setProperty('--mc', RC[best]);
       ov.innerHTML = `<div class="pg-sky"></div><div class="pg-tier">モンドの遺物</div><button class="pg-skip" data-back data-autofocus>スキップ ▶▶</button>
         <div class="pg-box"><img src="assets/relic_box.webp" alt=""></div><div class="pg-reveal" style="display:none"></div>
-        <div class="pg-close"><button class="pg-btn gold" disabled>OK！</button></div>`;
+        <div class="pg-close"><span>タップ・長押しで比較と装備</span><button class="pg-btn gold" disabled>OK！</button></div>`;
       const dismiss = showDialog(ov, 'モンドの遺物');
       const reveal = ov.querySelector('.pg-reveal'), box = ov.querySelector('.pg-box');
       const timers = [], at = (ms, f) => timers.push(setTimeout(f, ms));
@@ -490,11 +549,21 @@ G.relics = (function () {
       const slots = res.map(x => {
         const p = x.piece, s = document.createElement('div'); s.className = 'pg-slot pg-rvslot'; s.style.setProperty('--rc', RC[p.rarity]);
         const subs = [0, 1, 2, 3].map(i => p.subs[i] ? `<li>${label(p.subs[i].k, p.subs[i].v)}</li>` : '<li class="e">―</li>').join('');
-        s.innerHTML = `<div class="pg-pillar"></div><div class="pg-card pg-rvc r${p.rarity}" style="--sc:${SETS[p.set].c}">
-          <div class="pg-top">${x.equipped ? '<span class="pg-new">装備！</span>' : ''}<div class="pg-art">${icon(p)}</div></div>
+        s.innerHTML = `<div class="pg-pillar"></div><button disabled class="pg-card pg-rvc r${p.rarity}" style="--sc:${SETS[p.set].c}">
+          <div class="pg-top"><span class="pg-new">装備中</span><div class="pg-art">${icon(p)}</div></div>
           <div class="pg-rvbody">${UI.stars(p.rarity)}<div class="pg-rvname">${SLOT[p.slot].name}</div>
           <div class="pg-rvset">${SETS[p.set].name}</div><div class="pg-rvmain">${label(p.main.k, p.main.v)}</div>
-          <ul class="pg-rvsubs">${subs}</ul></div></div>`;
+          <ul class="pg-rvsubs">${subs}</ul></div></button>`;
+        const card = s.querySelector('.pg-rvc');
+        x.refresh = () => { card.querySelector('.pg-new').hidden = data().equipped[p.slot] !== p.id; };
+        x.refresh();
+        const inspect = () => {
+          if (ov.inert || !ov.isConnected || card.disabled || G.screens.nav.root() !== ov) return;
+          if (!finished) finish();
+          detail(p, card, x);
+        };
+        card.addEventListener('click', ev => { ev.stopPropagation(); inspect(); });
+        G.inspect.bindHold(card, inspect, { mouse: true });
         reveal.append(s); return s;
       });
       const fit = () => fitReveal(reveal);
@@ -504,15 +573,17 @@ G.relics = (function () {
       function finish() {
         if (finished) return; finished = true; timers.forEach(clearTimeout);
         box.remove(); ov.querySelectorAll('.pg-meteor,.pg-bloom,.pg-skip').forEach(n => n.remove());
-        reveal.style.display = ''; slots.forEach(s => { if (!s.classList.contains('show')) s.classList.add('instant'); });
+        reveal.style.display = ''; slots.forEach(s => { s.querySelector('button').disabled = false; if (!s.classList.contains('show')) s.classList.add('instant'); });
         fit();
         ov.querySelector('.pg-close').classList.add('show');
         const ok = ov.querySelector('.pg-close button');
         ok.disabled = false; ok.dataset.back = '';
         if (ov.isConnected) ok.focus({ preventScroll: true });
       }
-      ov.addEventListener('click', () => {
+      ov.addEventListener('click', e => {
+        if (ov.inert || G.screens.nav.root() !== ov) return;
         if (!finished) return finish();
+        if (!e.target.closest('.pg-close button')) return;
         removeEventListener('resize', onRs);
         dismiss();
         const more = root.querySelector('.pg-open:enabled');
@@ -525,7 +596,7 @@ G.relics = (function () {
       at(1500, () => { ov.querySelectorAll('.pg-meteor').forEach(n => n.remove()); const b = document.createElement('div'); b.className = 'pg-bloom'; ov.append(b); reveal.style.display = ''; fit(); });
       // Reveal rarer pieces last without reordering the five equipment slots.
       const order = res.map((x, i) => i).sort((a, b) => res[a].piece.rarity - res[b].piece.rarity);
-      order.forEach((index, i) => at(1700 + i * 420, () => { slots[index].classList.add('show'); G.audio.sfx('chestReveal', { rarity: res[index].piece.rarity }); }));
+      order.forEach((index, i) => at(1700 + i * 420, () => { slots[index].classList.add('show'); slots[index].querySelector('button').disabled = false; G.audio.sfx('chestReveal', { rarity: res[index].piece.rarity }); }));
       at(1700 + res.length * 420 + 200, finish);
     }
     draw();

@@ -256,12 +256,12 @@ G.inspect = (function () {
   addEventListener('click', e => { if (swallowNext) { swallowNext = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
   addEventListener('pointerup', () => { if (swallowNext) setTimeout(() => { swallowNext = false; }, 90); }, true);
   /** long-press (touch / pen, ~400 ms) and right-click open the viewer; the tap itself keeps its old meaning */
-  function bindHold(node, fn) {
+  function bindHold(node, fn, { mouse = false } = {}) {
     if (!node || node._inspHold) return node; node._inspHold = true;
     let t = 0, x0 = 0, y0 = 0;
     const cancel = () => { if (t) clearTimeout(t); t = 0; node.classList.remove('insp-holding'); };
     node.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'mouse' || e.button > 0 || cur) return;
+      if ((!mouse && e.pointerType === 'mouse') || e.button > 0 || cur) return;
       cancel(); x0 = e.clientX; y0 = e.clientY; node.classList.add('insp-holding');
       t = setTimeout(() => { t = 0; node.classList.remove('insp-holding'); if (cur) return; swallowNext = true; try { G.input.haptic && G.input.haptic(14); } catch (_) { } fn(node); }, HOLD_MS);
     }, { passive: true });
